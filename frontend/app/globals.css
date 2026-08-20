@@ -3,6 +3,9 @@
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-outfit: var(--font-outfit);
+  --color-primary: #4f46e5;
+  --color-primary-dark: #4338ca;
+  --color-accent: #06b6d4;
 }
 
 :root {
@@ -26,6 +29,24 @@ body {
 .bg-hero-grid {
   background-image: linear-gradient(to right, #4f46e512 1px, #0000 1px), linear-gradient(#4f46e512 1px, #0000 1px);
   background-size: 56px 56px;
+}
+.bg-gradient-soft {
+  background-image: linear-gradient(180deg, #eef2ff 0%, #f6f8fd 100%);
+}
+.bg-gradient-premium {
+  background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #06b6d4 100%);
+}
+.text-gradient {
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #06b6d4 100%);
+}
+.text-gradient-cyan {
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(135deg, #06b6d4 0%, #22d3ee 100%);
 }
 @keyframes float {
   0%, 100% {
