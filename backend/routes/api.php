@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\Admin\AssessmentController;
 use App\Http\Controllers\Api\Admin\AudioAssetController;
 use App\Http\Controllers\Api\Admin\EnrollmentController;
 use App\Http\Controllers\Api\Admin\GradeLevelController;
@@ -15,7 +14,6 @@ use App\Http\Controllers\Api\Admin\SubjectController;
 use App\Http\Controllers\Api\Admin\SubscriptionPlanController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\VisitorAssessmentController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -28,10 +26,7 @@ use Illuminate\Support\Facades\Route;
 
 // ── Public acquisition funnel (no auth) ────────────────────────────────
 Route::prefix('public')->group(function () {
-    Route::get('grade-levels', [VisitorAssessmentController::class, 'gradeLevels']);
-    Route::get('placement/{gradeLevel}', [VisitorAssessmentController::class, 'placement']);
-    Route::post('placement/{gradeLevel}/evaluate', [VisitorAssessmentController::class, 'evaluate'])
-        ->middleware('throttle:20,1');
+    require __DIR__ . '/../app/Features/PlacementTest/Routes/public.php';
 });
 
 // ── Versioned API ──────────────────────────────────────────────────────
@@ -85,13 +80,9 @@ Route::prefix('v1')->group(function () {
             Route::post('audio', [AudioAssetController::class, 'store']);
             Route::delete('audio/{asset}', [AudioAssetController::class, 'destroy']);
 
-            Route::get('assessments', [AssessmentController::class, 'index']);
-            Route::post('assessments', [AssessmentController::class, 'store']);
-            Route::get('assessments/{assessment}', [AssessmentController::class, 'show']);
-            Route::post('assessments/{assessment}/questions', [AssessmentController::class, 'storeQuestion']);
-            Route::put('assessments/{assessment}/questions/{question}', [AssessmentController::class, 'updateQuestion']);
-            Route::delete('assessments/questions/{question}', [AssessmentController::class, 'destroyQuestion']);
-            Route::delete('assessments/{assessment}', [AssessmentController::class, 'destroy']);
+            // Placement Test routes (new feature structure)
+            require __DIR__ . '/../app/Features/PlacementTest/Routes/admin.php';
+
             Route::post('invitations', [InvitationController::class, 'store']);
 
             Route::get('subscription-plans', [SubscriptionPlanController::class, 'index']);

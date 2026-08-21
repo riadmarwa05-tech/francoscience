@@ -6,6 +6,7 @@ import { useConfirm } from "@/app/components/ConfirmModal";
 import {
   adminAssessmentApi,
   catalogApi,
+  placementTestApi,
   type AdminAssessment,
   type AdminAssessmentQuestion,
   type GradeLevel,
@@ -67,7 +68,7 @@ export default function AdminAssessmentsPage() {
 
   const loadData = async (cancelled = false) => {
     try {
-      const [catalog, list] = await Promise.all([catalogApi.get(), adminAssessmentApi.list()]);
+      const [catalog, list] = await Promise.all([catalogApi.get(), placementTestApi.list()]);
       if (cancelled) return;
       setGradeLevels(catalog.grade_levels);
       setSubjects(catalog.subjects);
@@ -81,7 +82,7 @@ export default function AdminAssessmentsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([catalogApi.get(), adminAssessmentApi.list()])
+    Promise.all([catalogApi.get(), placementTestApi.list()])
       .then(([catalog, list]) => {
         if (cancelled) return;
         setGradeLevels(catalog.grade_levels);

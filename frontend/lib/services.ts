@@ -228,6 +228,44 @@ export const adminAssessmentApi = {
     api.delete<{ message: string }>(`/api/v1/admin/assessments/${id}`),
 };
 
+export const placementTestApi = {
+  list: () => api.get<{ data: AdminAssessment[] }>("/api/v1/admin/placement-tests"),
+  show: (id: number) =>
+    api.get<{ data: AdminAssessment }>(`/api/v1/admin/placement-tests/${id}`),
+  create: (gradeLevelId: number, subjectId: number) =>
+    api.post<{ assessment: AdminAssessment; message: string }>(
+      "/api/v1/admin/placement-tests",
+      { grade_level_id: gradeLevelId, subject_id: subjectId },
+    ),
+  addQuestion: (
+    id: number,
+    payload: {
+      question_type: "single_choice" | "true_false";
+      prompt_fr: string;
+      prompt_ar?: string;
+      points: number;
+      options?: Array<{ option_text_fr: string; option_text_ar?: string; is_correct: boolean }>;
+      is_true?: boolean;
+    },
+  ) => api.post<{ message: string }>(`/api/v1/admin/placement-tests/${id}/questions`, payload),
+  updateQuestion: (
+    id: number,
+    questionId: number,
+    payload: {
+      question_type: "single_choice" | "true_false";
+      prompt_fr: string;
+      prompt_ar?: string;
+      points: number;
+      options?: Array<{ option_text_fr: string; option_text_ar?: string; is_correct: boolean }>;
+      is_true?: boolean;
+    },
+  ) => api.put<{ message: string; question: AdminAssessmentQuestion }>(`/api/v1/admin/placement-tests/${id}/questions/${questionId}`, payload),
+  deleteQuestion: (testId: number, questionId: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/placement-tests/${testId}/questions/${questionId}`),
+  destroy: (id: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/placement-tests/${id}`),
+};
+
 export interface GradeLevel {
   id: number;
   code: string;
