@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { destroySession, useSessionUser } from "@/lib/session";
-import { isAdminUser } from "@/lib/auth";
 import { LangToggle, useI18n } from "@/lib/i18n";
 
 const NAV_LINKS = [
@@ -13,8 +11,6 @@ const NAV_LINKS = [
 ] as const;
 
 export default function SiteHeader() {
-  const user = useSessionUser();
-  const isAdmin = isAdminUser(user);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { t } = useI18n();
 
@@ -41,53 +37,25 @@ export default function SiteHeader() {
 
         <div className="hidden md:flex items-center gap-3">
           <LangToggle />
-          {isAdmin ? (
-            <>
-              <span className="text-sm font-medium text-slate-600">
-                {user?.first_name}
-              </span>
-              <Link
-                href="/admin/dashboard"
-                className="text-sm font-semibold bg-gradient-premium text-white px-4 py-2 rounded-full hover:opacity-90 transition shadow-md"
-              >
-                {t("admin_dashboard")}
-              </Link>
-              <button
-                onClick={destroySession}
-                className="text-sm font-medium text-slate-600 hover:text-red-600 transition"
-              >
-                {t("logout")}
-              </button>
-            </>
-          ) : (
-            <>
-              <Link
-                href="/auth/login"
-                className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-primary transition"
-              >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"
-                  />
-                </svg>
-                {t("login")}
-              </Link>
-              <Link
-                href="/test"
-                className="inline-flex text-sm font-semibold bg-gradient-premium text-white px-4 py-2 rounded-full hover:opacity-90 transition shadow-md hover:shadow-lg"
-              >
-                {t("hero_cta")}
-              </Link>
-            </>
-          )}
+          <Link
+            href="/auth/login"
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-primary transition"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"
+              />
+            </svg>
+            {t("login")}
+          </Link>
         </div>
 
         {/* Mobile toggle */}
@@ -124,43 +92,13 @@ export default function SiteHeader() {
               </Link>
             ))}
             <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
-              {isAdmin ? (
-                <>
-                  <Link
-                    href="/admin/dashboard"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center text-sm font-semibold bg-gradient-premium text-white px-4 py-2.5 rounded-full"
-                  >
-                    {t("admin_dashboard")}
-                  </Link>
-                  <button
-                    onClick={() => {
-                      setMobileOpen(false);
-                      destroySession();
-                    }}
-                    className="text-sm font-medium text-red-600"
-                  >
-                    {t("logout")}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link
-                    href="/test"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center text-sm font-semibold bg-gradient-premium text-white px-4 py-2.5 rounded-full"
-                  >
-                    {t("hero_cta")}
-                  </Link>
-                  <Link
-                    href="/auth/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="text-sm font-medium text-slate-600"
-                  >
-                    {t("login")}
-                  </Link>
-                </>
-              )}
+              <Link
+                href="/auth/login"
+                onClick={() => setMobileOpen(false)}
+                className="flex-1 text-center text-sm font-medium text-slate-600 hover:text-primary transition py-2"
+              >
+                {t("login")}
+              </Link>
             </div>
           </div>
         </div>
