@@ -94,10 +94,10 @@ const fr = {
   step_label: "Étape",
   step1_title: "Passez le test",
   step1_desc:
-    "Quelques questions, 2 minutes, sans inscription. Un test de positionnement gratuit en français scientifique.",
+    "Un test de positionnement gratuit en français scientifique selon votre niveau scolaire.",
   step2_title: "Obtenez votre résultat",
   step2_desc:
-    "Score immédiat et niveau recommandé (1AC, 3AC, TCS…) pour choisir le bon parcours.",
+    "Score immédiat de chaque matière pour choisir le bon parcours.",
   step3_title: "Créez votre compte",
   step3_desc:
     "Enregistrez les coordonnées de l'élève et des parents : un conseiller pédagogique vous contacte.",
@@ -324,10 +324,10 @@ const ar: FrDict = {
   step_label: "الخطوة",
   step1_title: "أجرِ الاختبار",
   step1_desc:
-    "بعض الأسئلة، دقيقتان، بدون تسجيل. اختبار تحديد مستوى مجاني في الفرنسية العلمية.",
+    "اختبار تحديد مستوى مجاني في الفرنسية العلمية حسب مستواك الدراسي.",
   step2_title: "احصل على نتيجتك",
   step2_desc:
-    "نتيجة فورية ومستوى موصى به (1AC, 3AC, TCS…) لاختيار المسار المناسب.",
+    "نتيجة فورية لكل مادة لاختيار المسار المناسب.",
   step3_title: "أنشئ حسابك",
   step3_desc:
     "سجّل بيانات التلميذ وأولياء الأمور : سيتواصل معكم مستشار تربوي.",

@@ -1,7 +1,8 @@
 /* eslint-disable react/no-unescaped-entities */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useConfirm } from "@/app/components/ConfirmModal";
 import { API_BASE_URL } from "@/lib/api";
 import {
   audioApi,
@@ -108,6 +109,7 @@ function LearningItemsTab({
   const [editing, setEditing] = useState<LearningItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [form, setForm] = useState({
     item_type: "word" as "word" | "sentence",
@@ -151,6 +153,10 @@ function LearningItemsTab({
       audio: item.audio ?? null,
     });
     setShowForm(true);
+    // Scroll to form after state update
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -185,7 +191,8 @@ function LearningItemsTab({
   };
 
   const handleDelete = async (item: LearningItem) => {
-    if (!window.confirm(`Supprimer « ${item.french_text.slice(0, 60)} » ?`)) return;
+    const ok = await confirm(`Supprimer « ${item.french_text.slice(0, 60)} » ?`);
+    if (!ok) return;
     try {
       await learningItemApi.destroy(programId, weekId, lesson.id, item.id);
       onReload();
@@ -262,7 +269,7 @@ function LearningItemsTab({
       </div>
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="admin-card p-5 space-y-4 border-2 border-primary/30">
+        <form ref={formRef} onSubmit={handleSubmit} className="admin-card p-5 space-y-4 border-2 border-primary/30">
           <h4 className="font-semibold text-slate-900">
             {editing ? "Modifier l'élément" : "Nouvel élément"}
           </h4>
@@ -453,7 +460,8 @@ function QuizTab({
   };
 
   const deleteQuiz = async (quiz: LessonQuiz) => {
-    if (!window.confirm(`Supprimer le quiz « ${quiz.title_fr} » ?`)) return;
+    const ok = await confirm(`Supprimer le quiz « ${quiz.title_fr} » ?`);
+    if (!ok) return;
     try {
       await quizApi.destroy(programId, weekId, lesson.id, quiz.id);
       setActiveQuizId(null);
@@ -536,7 +544,8 @@ function QuizTab({
   };
 
   const deleteQuestion = async (q: QuizQuestion) => {
-    if (!window.confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`)) return;
+    const ok = await confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`);
+    if (!ok) return;
     try {
       await quizApi.destroyQuestion(q.id);
       onReload();
@@ -830,6 +839,7 @@ export default function AdminProgramsPage() {
   const [lessonForm, setLessonForm] = useState(EMPTY_LESSON_FORM);
   const [saving, setSaving] = useState(false);
   const [showFiche, setShowFiche] = useState(false);
+  const { confirm } = useConfirm();
 
   useEffect(() => {
     let cancelled = false;
@@ -1016,7 +1026,8 @@ export default function AdminProgramsPage() {
 
   const deleteWeek = async (week: ProgramWeek) => {
     if (!program) return;
-    if (!window.confirm(`Supprimer la semaine « ${week.title_fr} » et tous ses cours ?`)) return;
+    const ok = await confirm(`Supprimer la semaine « ${week.title_fr} » et tous ses cours ?`);
+    if (!ok) return;
     try {
       await weekApi.destroy(program.id, week.id);
       setActiveWeekId(null);
@@ -1030,7 +1041,8 @@ export default function AdminProgramsPage() {
 
   const deleteLesson = async (lesson: Lesson) => {
     if (!program || !activeWeek) return;
-    if (!window.confirm(`Supprimer le cours « ${lesson.title_fr} » et son contenu ?`)) return;
+    const ok = await confirm(`Supprimer le cours « ${lesson.title_fr} » et son contenu ?`);
+    if (!ok) return;
     try {
       await lessonApi.destroy(program.id, activeWeek.id, lesson.id);
       setActiveLessonId(null);
@@ -1453,8 +1465,7 @@ export default function AdminProgramsPage() {
               <div>
                 <h3 className="admin-card-title">Éléments d'apprentissage</h3>
                 <p className="text-sm text-slate-400 mb-4">
-                  Mots et phrases (FR + AR + audio) de ce cours. Les questions du quiz sont gérées à côté.
-                </p>
+                  </p>
               </div>
               <div>
                 <h3 className="admin-card-title">Quiz du cours</h3>

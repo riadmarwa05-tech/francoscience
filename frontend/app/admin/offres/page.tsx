@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useConfirm } from "@/app/components/ConfirmModal";
 import { subscriptionPlanApi, type SubscriptionPlan } from "@/lib/services";
 
 interface PlanDraft {
@@ -32,6 +33,7 @@ export default function OffresPlansPage() {
   const [draft, setDraft] = useState<PlanDraft>(EMPTY_PLAN);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const { confirm } = useConfirm();
 
   const load = () => {
     setLoading(true);
@@ -111,7 +113,8 @@ export default function OffresPlansPage() {
   };
 
   const handleDelete = async (plan: SubscriptionPlan) => {
-    if (!window.confirm(`Supprimer l'offre « ${plan.name_fr} » ?`)) return;
+    const ok = await confirm(`Supprimer l'offre « ${plan.name_fr} » ?`);
+    if (!ok) return;
     try {
       await subscriptionPlanApi.destroy(plan.id);
       load();

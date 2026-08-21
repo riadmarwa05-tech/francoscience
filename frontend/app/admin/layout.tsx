@@ -8,6 +8,7 @@ import { authApi } from "@/lib/services";
 import { getAuthToken } from "@/lib/auth";
 import { destroySession, useSessionUser } from "@/lib/session";
 import { useI18n, type TKey } from "@/lib/i18n";
+import { ConfirmProvider } from "@/app/components/ConfirmModal";
 
 type SectionKey = "contenu" | "utilisateurs" | "offres";
 
@@ -205,7 +206,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </header>
 
-      <main className="admin-main">{children}</main>
+      <main className="admin-main">
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </main>
 
       {drawerOpen && (
         <div className="admin-drawer-overlay" onClick={() => setDrawerOpen(false)}>

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useConfirm } from "@/app/components/ConfirmModal";
 import {
   adminAssessmentApi,
   catalogApi,
@@ -54,6 +55,7 @@ export default function AdminAssessmentsPage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const addFormRef = useRef<HTMLFormElement>(null);
+  const { confirm } = useConfirm();
 
   const [showAddLevel, setShowAddLevel] = useState(false);
   const [newLevel, setNewLevel] = useState({ code: "", name_fr: "", name_ar: "", sort_order: 1 });
@@ -214,7 +216,8 @@ export default function AdminAssessmentsPage() {
 
   const handleDeleteTest = async () => {
     if (!activeAssessment) return;
-    if (!window.confirm(`Êtes-vous sûr de vouloir supprimer le test « ${activeAssessment.title_fr} » et toutes ses questions ?`)) return;
+    const ok = await confirm(`Êtes-vous sûr de vouloir supprimer le test « ${activeAssessment.title_fr} » et toutes ses questions ?`);
+    if (!ok) return;
 
     try {
       await adminAssessmentApi.destroy(activeAssessment.id);
@@ -276,7 +279,8 @@ export default function AdminAssessmentsPage() {
   };
 
   const handleDelete = async (q: AdminAssessmentQuestion) => {
-    if (!window.confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`)) return;
+    const ok = await confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`);
+    if (!ok) return;
     try {
       await adminAssessmentApi.deleteQuestion(q.id);
       await refreshActive();

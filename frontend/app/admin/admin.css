@@ -396,6 +396,7 @@
   max-width: 1400px;
   width: 100%;
   margin: 0 auto;
+  padding-bottom: 10rem; /* Ensure space for select dropdowns to open downward */
 }
 
 /* Common Admin Components */

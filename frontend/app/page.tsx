@@ -301,8 +301,8 @@ export default function LandingPage() {
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {features.map((feature, i) => (
               <Reveal key={feature.titleKey} delay={(i % 3) * 120}>
-                <div className="group h-full p-8 rounded-3xl bg-slate-50 border border-slate-100 hover:bg-gradient-premium hover:border-transparent transition-all duration-300 hover:shadow-2xl hover:shadow-indigo-500/25 hover:-translate-y-1">
-                  <div className="w-14 h-14 rounded-2xl bg-white shadow-sm flex items-center justify-center text-primary mb-6 group-hover:bg-white/20 group-hover:text-white group-hover:scale-110 transition-all">
+                <div className="group h-full p-8 rounded-3xl bg-slate-50 border border-slate-100 hover:bg-slate-900 hover:border-transparent transition-all duration-300 hover:shadow-2xl hover:shadow-indigo-500/25 hover:-translate-y-1">
+                  <div className="w-14 h-14 rounded-2xl bg-white shadow-sm flex items-center justify-center text-primary mb-6 group-hover:bg-primary group-hover:text-white group-hover:scale-110 transition-all">
                     <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d={feature.icon} />
                     </svg>
@@ -310,7 +310,7 @@ export default function LandingPage() {
                   <h3 className="text-xl font-bold text-slate-900 mb-3 font-outfit group-hover:text-white transition-colors">
                     {t(feature.titleKey)}
                   </h3>
-                  <p className="text-slate-600 leading-relaxed group-hover:text-white/90 transition-colors">
+                  <p className="text-slate-600 leading-relaxed group-hover:text-slate-300 transition-colors">
                     {t(feature.descKey)}
                   </p>
                 </div>
