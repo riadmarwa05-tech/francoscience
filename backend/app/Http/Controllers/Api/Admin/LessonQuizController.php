@@ -107,9 +107,10 @@ class LessonQuizController extends Controller
         return response()->json($updated->load('options'));
     }
 
-    public function destroyQuestion(int $questionId): JsonResponse
+    public function destroyQuestion(int $quizId, int $questionId): JsonResponse
     {
-        AssessmentQuestion::findOrFail($questionId)->delete();
+        $quiz = $this->quizFor(null, $quizId);
+        $quiz->questions()->findOrFail($questionId)->delete();
 
         return response()->json(['message' => 'Question supprimée']);
     }

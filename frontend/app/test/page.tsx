@@ -8,6 +8,7 @@ import type {
   GradeLevel,
   PlacementSubjectBlock,
   PlacementTest,
+  PlacementAnswerBlock,
   RegisterVisitorPayload,
   SubjectEvaluationResult,
 } from "@/lib/services";
@@ -21,8 +22,6 @@ interface RegisterForm {
   parent_last_name: string;
   email: string;
   phone: string;
-  password: string;
-  password_confirmation: string;
   student_first_name: string;
   student_last_name: string;
   student_date_of_birth: string;
@@ -33,8 +32,6 @@ const EMPTY_FORM: RegisterForm = {
   parent_last_name: "",
   email: "",
   phone: "",
-  password: "",
-  password_confirmation: "",
   student_first_name: "",
   student_last_name: "",
   student_date_of_birth: "",
@@ -67,7 +64,7 @@ export default function TestPage() {
   const [step, setStep] = useState<Step>("level");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [submittedResults, setSubmittedResults] = useState<RegisterVisitorPayload["results"]>([]);
+  const [placementResultToken, setPlacementResultToken] = useState<string | null>(null);
   const [results, setResults] = useState<SubjectEvaluationResult[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -142,14 +139,13 @@ export default function TestPage() {
     }
   };
 
-  const buildResultsPayload = (): RegisterVisitorPayload["results"] =>
+  const buildResultsPayload = (): PlacementAnswerBlock[] =>
     blocks.map((b) => ({
       assessment_id: b.assessment_id,
       answers: b.questions.reduce<Record<number, number>>((acc, q) => {
         if (answers[q.id] !== undefined) acc[q.id] = answers[q.id];
         return acc;
       }, {}),
-      question_ids: b.questions.map((q) => q.id),
     }));
 
   const goNext = () => {
@@ -161,18 +157,14 @@ export default function TestPage() {
     submitTest();
   };
 
-  const goBack = () => {
-    if (currentIndex > 0) setCurrentIndex((i) => i - 1);
-  };
-
   const submitTest = async () => {
     if (!test || submitting) return;
     setSubmitting(true);
     const payload = buildResultsPayload();
     try {
-      const { data } = await placementApi.evaluate(test.grade_level.id, payload);
+      const { data } = await placementApi.evaluate(test.grade_level.id, test.placement_token, payload);
       setResults(data.results);
-      setSubmittedResults(payload);
+      setPlacementResultToken(data.placement_result_token);
       setStep("result");
     } catch {
       setLevelError(t("error_submit"));
@@ -197,10 +189,6 @@ export default function TestPage() {
     if (form.email.trim() && !/\S+@\S+\.\S+/.test(form.email)) {
       errors.email = t("err_email");
     }
-    if (form.password.length < 8) errors.password = t("err_password_min");
-    if (form.password !== form.password_confirmation) {
-      errors.password_confirmation = t("err_password_mismatch");
-    }
     if (!form.student_first_name.trim()) errors.student_first_name = t("err_student_name");
 
     setFormErrors(errors);
@@ -209,7 +197,7 @@ export default function TestPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!test || registering) return;
+    if (!test || !placementResultToken || registering) return;
     setRegisterError(null);
 
     if (!validateForm()) return;
@@ -221,13 +209,11 @@ export default function TestPage() {
         last_name: form.parent_last_name || undefined,
         email: form.email || null,
         phone: form.phone || null,
-        password: form.password,
-        password_confirmation: form.password_confirmation,
         student_first_name: form.student_first_name,
         student_last_name: form.student_last_name || undefined,
         student_date_of_birth: form.student_date_of_birth || undefined,
         grade_level_id: test.grade_level.id,
-        results: submittedResults,
+        placement_result_token: placementResultToken,
       });
       router.push("/thank-you");
     } catch (err) {
@@ -298,21 +284,20 @@ export default function TestPage() {
           />
         )}
 
-        {step === "test" && current && (
-          <TestStep
-            subject={current.subject}
-            question={current.question}
-            index={currentIndex}
-            total={flatQuestions.length}
-            progress={progressPercent}
-            selected={answers[current.question.id]}
-            onSelect={handleSelectOption}
-            onBack={goBack}
-            onNext={goNext}
-            isLast={currentIndex === flatQuestions.length - 1}
-            submitting={submitting}
-          />
-        )}
+{step === "test" && current && (
+            <TestStep
+              subject={current.subject}
+              question={current.question}
+              index={currentIndex}
+              total={flatQuestions.length}
+              progress={progressPercent}
+              selected={answers[current.question.id]}
+              onSelect={handleSelectOption}
+              onNext={goNext}
+              isLast={currentIndex === flatQuestions.length - 1}
+              submitting={submitting}
+            />
+          )}
 
         {step === "result" && results.length > 0 && (
           <ResultStep
@@ -323,7 +308,7 @@ export default function TestPage() {
               setAnswers({});
               setCurrentIndex(0);
               setResults([]);
-              setSubmittedResults([]);
+              setPlacementResultToken(null);
               setTest(null);
               setSelectedLevel(null);
               setStep("level");
@@ -472,7 +457,6 @@ function TestStep({
   progress,
   selected,
   onSelect,
-  onBack,
   onNext,
   isLast,
   submitting,
@@ -484,7 +468,6 @@ function TestStep({
   progress: number;
   selected?: number;
   onSelect: (questionId: number, optionId: number) => void;
-  onBack: () => void;
   onNext: () => void;
   isLast: boolean;
   submitting: boolean;
@@ -566,14 +549,7 @@ function TestStep({
         )}
       </div>
 
-      <div className="mt-8 flex items-center justify-between">
-        <button
-          onClick={onBack}
-          disabled={index === 0}
-          className="px-5 py-3 text-sm font-semibold text-slate-500 rounded-full disabled:opacity-40 hover:bg-slate-50 transition"
-        >
-          <span className="rtl:hidden">← </span>{t("prev")}<span className="rtl:inline hidden"> →</span>
-        </button>
+      <div className="mt-8 flex justify-end">
         <button
           disabled={!selected || submitting}
           onClick={onNext}
@@ -792,32 +768,6 @@ function RegisterStep({
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4 mt-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t("password")}</label>
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => onChange("password", e.target.value)}
-                className={inputClass(!!errors.password)}
-                placeholder="••••••••"
-              />
-              {errors.password && <p className="text-xs text-red-500 mt-1">{errors.password}</p>}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t("confirm")}</label>
-              <input
-                type="password"
-                value={form.password_confirmation}
-                onChange={(e) => onChange("password_confirmation", e.target.value)}
-                className={inputClass(!!errors.password_confirmation)}
-                placeholder="••••••••"
-              />
-              {errors.password_confirmation && (
-                <p className="text-xs text-red-500 mt-1">{errors.password_confirmation}</p>
-              )}
-            </div>
-          </div>
         </fieldset>
 
         <fieldset>

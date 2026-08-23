@@ -2,21 +2,26 @@
 
 namespace App\Features\PlacementTest\Public\Controllers;
 
-use App\Enums\AssessmentType;
 use App\Features\PlacementTest\Models\PlacementTest;
-use App\Features\PlacementTest\Resources\PlacementTestResource;
+use App\Features\PlacementTest\Services\PlacementAttemptTokenService;
+use App\Features\PlacementTest\Services\PlacementEvaluationService;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Public\AssessmentQuestionResource;
 use App\Models\GradeLevel;
 use Illuminate\Http\JsonResponse;
 
 class PlacementTestController extends Controller
 {
+    public function __construct(
+        private readonly PlacementAttemptTokenService $attemptTokenService,
+    ) {}
+
     /**
      * List all active grade levels available for placement test.
      */
     public function gradeLevels(): JsonResponse
     {
-        $levels = \App\Models\GradeLevel::query()
+        $levels = GradeLevel::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get(['id', 'code', 'name_fr', 'name_ar']);
@@ -28,7 +33,7 @@ class PlacementTestController extends Controller
      * Get the full placement test for a grade level:
      * all published subject assessments (10 random questions each).
      */
-    public function placement(\App\Models\GradeLevel $gradeLevel): JsonResponse
+    public function placement(GradeLevel $gradeLevel): JsonResponse
     {
         $assessments = PlacementTest::query()
             ->where('grade_level_id', $gradeLevel->id)
@@ -43,12 +48,18 @@ class PlacementTestController extends Controller
             ], 404);
         }
 
-        $blocks = $assessments->map(function (PlacementTest $assessment) {
+        $attemptAssessments = [];
+        $blocks = $assessments->map(function (PlacementTest $assessment) use (&$attemptAssessments) {
             $questions = $assessment->questions()
                 ->with('options')
                 ->inRandomOrder()
-                ->limit(\App\Services\AssessmentService::QUESTIONS_PER_SUBJECT)
+                ->limit(PlacementEvaluationService::QUESTIONS_PER_SUBJECT)
                 ->get();
+
+            $attemptAssessments[] = [
+                'assessment_id' => $assessment->id,
+                'question_ids' => $questions->pluck('id')->map(fn (int $id): int => $id)->all(),
+            ];
 
             return [
                 'assessment_id' => $assessment->id,
@@ -60,7 +71,7 @@ class PlacementTestController extends Controller
                     'name_fr' => $assessment->subject?->name_fr,
                     'name_ar' => $assessment->subject?->name_ar,
                 ],
-                'questions' => \App\Http\Resources\Public\AssessmentQuestionResource::collection($questions),
+                'questions' => AssessmentQuestionResource::collection($questions),
             ];
         });
 
@@ -73,6 +84,7 @@ class PlacementTestController extends Controller
                     'name_ar' => $gradeLevel->name_ar,
                 ],
                 'assessments' => $blocks,
+                'placement_token' => $this->attemptTokenService->createAttemptToken($gradeLevel, $attemptAssessments),
             ],
         ]);
     }

@@ -25,4 +25,5 @@ class UpdatePlacementQuestionRequest extends FormRequest
             'options.*.is_correct' => ['required', 'boolean'],
         ];
     }
+
 }

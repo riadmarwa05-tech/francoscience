@@ -4,7 +4,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useConfirm } from "@/app/components/ConfirmModal";
 import {
-  adminAssessmentApi,
   catalogApi,
   placementTestApi,
   type AdminAssessment,
@@ -137,7 +136,7 @@ export default function AdminAssessmentsPage() {
 
     if (found) {
       try {
-        const detail = await adminAssessmentApi.show(found.id);
+        const detail = await placementTestApi.show(found.id);
         setActiveAssessment(detail.data);
       } catch {
         setActionError("Impossible de charger le test.");
@@ -186,12 +185,12 @@ export default function AdminAssessmentsPage() {
   const refreshActive = async () => {
     if (!activeAssessment) return;
     try {
-      const detail = await adminAssessmentApi.show(activeAssessment.id);
+      const detail = await placementTestApi.show(activeAssessment.id);
       setActiveAssessment(detail.data);
     } catch {
       // reload list even if detail refresh fails
     }
-    const list = await adminAssessmentApi.list();
+    const list = await placementTestApi.list();
     setAssessments(list.data);
   };
 
@@ -204,7 +203,7 @@ export default function AdminAssessmentsPage() {
     setCreating(true);
     setActionError(null);
     try {
-      const res = await adminAssessmentApi.create(l.id, s.id);
+      const res = await placementTestApi.create(l.id, s.id);
       setAssessments((prev) => [...prev, res.assessment]);
       setActiveAssessment(res.assessment);
     } catch (err) {
@@ -221,9 +220,9 @@ export default function AdminAssessmentsPage() {
     if (!ok) return;
 
     try {
-      await adminAssessmentApi.destroy(activeAssessment.id);
+      await placementTestApi.destroy(activeAssessment.id);
       setActiveAssessment(null);
-      const list = await adminAssessmentApi.list();
+      const list = await placementTestApi.list();
       setAssessments(list.data);
     } catch (err) {
       const e = err as { message?: string };
@@ -262,7 +261,7 @@ export default function AdminAssessmentsPage() {
     }
     setSaving(true);
     try {
-      await adminAssessmentApi.addQuestion(activeAssessment.id, {
+      await placementTestApi.addQuestion(activeAssessment.id, {
         question_type: question.question_type,
         prompt_fr: question.prompt_fr,
         points: question.points,
@@ -280,10 +279,11 @@ export default function AdminAssessmentsPage() {
   };
 
   const handleDelete = async (q: AdminAssessmentQuestion) => {
+    if (!activeAssessment) return;
     const ok = await confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`);
     if (!ok) return;
     try {
-      await adminAssessmentApi.deleteQuestion(q.id);
+      await placementTestApi.deleteQuestion(activeAssessment.id, q.id);
       await refreshActive();
     } catch (err) {
       const e = err as { message?: string };

@@ -1,7 +1,7 @@
 <?php
 
-use App\Features\PlacementTest\Admin\Controllers\PlacementTestController;
 use App\Features\PlacementTest\Admin\Controllers\PlacementQuestionController;
+use App\Features\PlacementTest\Admin\Controllers\PlacementTestController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('placement-tests', [PlacementTestController::class, 'index']);

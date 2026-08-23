@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Enums\AssessmentType;
 use App\Enums\RoleCode;
 use App\Enums\UserStatus;
+use App\Features\PlacementTest\Services\PlacementAttemptTokenService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Assessment;
+use App\Models\GradeLevel;
 use App\Models\ParentProfile;
 use App\Models\Role;
 use App\Models\StudentProfile;
@@ -19,11 +21,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
     public function __construct(
         private readonly AssessmentService $assessmentService,
+        private readonly PlacementAttemptTokenService $attemptTokenService,
     ) {}
 
     /**
@@ -35,8 +39,19 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
+        $gradeLevel = GradeLevel::findOrFail($validated['grade_level_id']);
+
+        try {
+            $placementResults = $this->attemptTokenService->consumeRegistrationToken(
+                $validated['placement_result_token'],
+                $gradeLevel,
+            );
+        } catch (\InvalidArgumentException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
         $assessments = [];
-        foreach ($validated['results'] as $result) {
+        foreach ($placementResults as $result) {
             $assessment = Assessment::query()
                 ->where('id', $result['assessment_id'])
                 ->where('assessment_type', AssessmentType::Placement->value)
@@ -54,14 +69,14 @@ class AuthController extends Controller
         }
 
         try {
-            $user = DB::transaction(function () use ($validated, $assessments): User {
+            $user = DB::transaction(function () use ($validated, $assessments, $placementResults): User {
                 /** @var User $user */
                 $user = User::create([
                     'first_name' => $validated['first_name'],
                     'last_name' => $validated['last_name'] ?? null,
                     'email' => $validated['email'] ?? null,
                     'phone' => $validated['phone'] ?? null,
-                    'password' => Hash::make($validated['password']),
+                    'password' => Hash::make(Str::random(64)),
                     'status' => UserStatus::PendingActivation->value,
                 ]);
 
@@ -85,12 +100,12 @@ class AuthController extends Controller
                     'status' => 'pending',
                 ]);
 
-                foreach ($validated['results'] as $index => $result) {
+                foreach ($placementResults as $index => $result) {
                     $this->assessmentService->recordGradedAttempt(
                         $assessments[$index],
                         $student,
                         $result['answers'],
-                        $result['question_ids'] ?? null,
+                        $result['question_ids'],
                     );
                 }
 

@@ -3,27 +3,49 @@
 namespace App\Features\PlacementTest\Public\Controllers;
 
 use App\Features\PlacementTest\Models\PlacementTest;
+use App\Features\PlacementTest\Public\Requests\EvaluatePlacementTestRequest;
 use App\Features\PlacementTest\Resources\PlacementResultResource;
+use App\Features\PlacementTest\Services\PlacementAttemptTokenService;
 use App\Features\PlacementTest\Services\PlacementEvaluationService;
 use App\Http\Controllers\Controller;
 use App\Models\GradeLevel;
-use App\Features\PlacementTest\Public\Requests\EvaluatePlacementTestRequest;
 use Illuminate\Http\JsonResponse;
 
 class PlacementResultController extends Controller
 {
     public function __construct(
         private readonly PlacementEvaluationService $evaluationService,
+        private readonly PlacementAttemptTokenService $attemptTokenService,
     ) {}
 
     /**
      * Evaluate visitor's answers per subject and return per-subject results.
      */
-    public function evaluate(EvaluatePlacementTestRequest $request, \App\Models\GradeLevel $gradeLevel): JsonResponse
+    public function evaluate(EvaluatePlacementTestRequest $request, GradeLevel $gradeLevel): JsonResponse
     {
-        $results = [];
+        try {
+            $attemptAssessments = collect($this->attemptTokenService->attemptAssessments(
+                $request->validated()['placement_token'],
+                $gradeLevel,
+            ))->keyBy('assessment_id');
+        } catch (\InvalidArgumentException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
 
-        foreach ($request->validated()['results'] as $result) {
+        $submittedResults = $request->validated()['results'];
+        if (count($submittedResults) !== $attemptAssessments->count()) {
+            return response()->json(['message' => 'Tous les tests de la tentative doivent être soumis.'], 422);
+        }
+
+        $results = [];
+        $registrationResults = [];
+
+        foreach ($submittedResults as $result) {
+            $attemptAssessment = $attemptAssessments->get($result['assessment_id']);
+            if ($attemptAssessment === null) {
+                return response()->json(['message' => 'Un test soumis ne fait pas partie de cette tentative.'], 422);
+            }
+
             $assessment = PlacementTest::query()
                 ->where('id', $result['assessment_id'])
                 ->where('grade_level_id', $gradeLevel->id)
@@ -40,8 +62,14 @@ class PlacementResultController extends Controller
             $evaluation = $this->evaluationService->evaluate(
                 $assessment,
                 $result['answers'],
-                $result['question_ids'] ?? null,
+                $attemptAssessment['question_ids'],
             );
+
+            $registrationResults[] = [
+                'assessment_id' => $assessment->id,
+                'answers' => $result['answers'],
+                'question_ids' => $attemptAssessment['question_ids'],
+            ];
 
             $results[] = [
                 'assessment_id' => $assessment->id,
@@ -58,7 +86,11 @@ class PlacementResultController extends Controller
             ];
         }
 
-        return PlacementResultResource::collection($results)->response()
-            ->setStatusCode(200);
+        return response()->json([
+            'data' => [
+                'results' => PlacementResultResource::collection($results),
+                'placement_result_token' => $this->attemptTokenService->createRegistrationToken($gradeLevel, $registrationResults),
+            ],
+        ]);
     }
 }

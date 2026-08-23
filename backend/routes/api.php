@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Route;
 
 // ── Public acquisition funnel (no auth) ────────────────────────────────
 Route::prefix('public')->group(function () {
-    require __DIR__ . '/../app/Features/PlacementTest/Routes/public.php';
+    require __DIR__.'/../app/Features/PlacementTest/Routes/public.php';
 });
 
 // ── Versioned API ──────────────────────────────────────────────────────
@@ -75,13 +75,13 @@ Route::prefix('v1')->group(function () {
             Route::delete('programs/{program}/weeks/{week}/lessons/{lesson}/quizzes/{quiz}', [LessonQuizController::class, 'destroy']);
             Route::post('quizzes/{quiz}/questions', [LessonQuizController::class, 'storeQuestion']);
             Route::put('quizzes/{quiz}/questions/{question}', [LessonQuizController::class, 'updateQuestion']);
-            Route::delete('quizzes/questions/{question}', [LessonQuizController::class, 'destroyQuestion']);
+            Route::delete('quizzes/{quiz}/questions/{question}', [LessonQuizController::class, 'destroyQuestion']);
 
             Route::post('audio', [AudioAssetController::class, 'store']);
             Route::delete('audio/{asset}', [AudioAssetController::class, 'destroy']);
 
             // Placement Test routes (new feature structure)
-            require __DIR__ . '/../app/Features/PlacementTest/Routes/admin.php';
+            require __DIR__.'/../app/Features/PlacementTest/Routes/admin.php';
 
             Route::post('invitations', [InvitationController::class, 'store']);
 

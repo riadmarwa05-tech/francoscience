@@ -17,17 +17,16 @@ export interface RegisterVisitorPayload {
   last_name?: string;
   email?: string | null;
   phone?: string | null;
-  password: string;
-  password_confirmation: string;
   student_first_name: string;
   student_last_name?: string;
   student_date_of_birth?: string;
   grade_level_id: number;
-  results: Array<{
-    assessment_id: number;
-    answers: Record<number, number>;
-    question_ids: number[];
-  }>;
+  placement_result_token: string;
+}
+
+export interface PlacementAnswerBlock {
+  assessment_id: number;
+  answers: Record<number, number>;
 }
 
 export interface LoginResponse {
@@ -57,6 +56,7 @@ export interface PlacementTest {
     name_ar: string;
   };
   assessments: PlacementSubjectBlock[];
+  placement_token: string;
 }
 
 export interface SubjectEvaluationResult {
@@ -80,11 +80,12 @@ export const placementApi = {
     api.get<DataWrapper<PlacementTest>>(`/api/public/placement/${gradeLevelId}`),
   evaluate: (
     gradeLevelId: number,
-    results: RegisterVisitorPayload["results"],
+    placementToken: string,
+    results: PlacementAnswerBlock[],
   ) =>
-    api.post<DataWrapper<{ results: SubjectEvaluationResult[] }>>(
+    api.post<DataWrapper<{ results: SubjectEvaluationResult[]; placement_result_token: string }>>(
       `/api/public/placement/${gradeLevelId}/evaluate`,
-      { results },
+      { placement_token: placementToken, results },
     ),
 };
 
@@ -207,7 +208,7 @@ export const adminAssessmentApi = {
   show: (id: number) =>
     api.get<{ data: AdminAssessment }>(`/api/v1/admin/assessments/${id}`),
   create: (gradeLevelId: number, subjectId: number) =>
-    api.post<{ assessment: AdminAssessment; message: string }>(
+    api.post<{ test: AdminAssessment; message: string }>(
       "/api/v1/admin/assessments",
       { grade_level_id: gradeLevelId, subject_id: subjectId },
     ),
@@ -247,7 +248,7 @@ export const placementTestApi = {
       options?: Array<{ option_text_fr: string; option_text_ar?: string; is_correct: boolean }>;
       is_true?: boolean;
     },
-  ) => api.post<{ message: string }>(`/api/v1/admin/placement-tests/${id}/questions`, payload),
+  ) => api.post<{ message: string; question: AdminAssessmentQuestion }>(`/api/v1/admin/placement-tests/${id}/questions`, payload),
   updateQuestion: (
     id: number,
     questionId: number,

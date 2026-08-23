@@ -14,12 +14,11 @@ class EvaluatePlacementTestRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'placement_token' => ['required', 'string'],
             'results' => 'required|array|min:1',
-            'results.*.assessment_id' => 'required|integer|exists:assessments,id',
+            'results.*.assessment_id' => 'required|integer|distinct|exists:assessments,id',
             'results.*.answers' => 'required|array',
             'results.*.answers.*' => 'integer',
-            'results.*.question_ids' => 'sometimes|array',
-            'results.*.question_ids.*' => 'integer|distinct',
         ];
     }
 

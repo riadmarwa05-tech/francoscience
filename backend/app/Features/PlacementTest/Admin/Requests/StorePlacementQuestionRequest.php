@@ -3,6 +3,7 @@
 namespace App\Features\PlacementTest\Admin\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StorePlacementQuestionRequest extends FormRequest
 {
@@ -36,4 +37,21 @@ class StorePlacementQuestionRequest extends FormRequest
             'options.*.is_correct.required' => 'Indiquez la bonne réponse pour chaque option.',
         ];
     }
+
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($this->input('question_type') !== 'single_choice') {
+                return;
+            }
+
+            $hasCorrectAnswer = collect($this->input('options', []))
+                ->contains(fn (array $option): bool => (bool) ($option['is_correct'] ?? false));
+
+            if (! $hasCorrectAnswer) {
+                $validator->errors()->add('options', 'Un QCM doit contenir au moins une bonne réponse.');
+            }
+        }];
+    }
+
 }

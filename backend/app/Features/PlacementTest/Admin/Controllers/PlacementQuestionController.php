@@ -2,13 +2,15 @@
 
 namespace App\Features\PlacementTest\Admin\Controllers;
 
-use App\Features\PlacementTest\Models\PlacementTest;
-use App\Features\PlacementTest\Models\PlacementQuestion;
 use App\Features\PlacementTest\Admin\Requests\StorePlacementQuestionRequest;
 use App\Features\PlacementTest\Admin\Requests\UpdatePlacementQuestionRequest;
+use App\Features\PlacementTest\Models\PlacementQuestion;
+use App\Features\PlacementTest\Models\PlacementTest;
 use App\Features\PlacementTest\Services\PlacementQuestionService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PlacementQuestionController extends Controller
 {
@@ -22,11 +24,11 @@ class PlacementQuestionController extends Controller
     public function store(StorePlacementQuestionRequest $request, PlacementTest $placementTest): JsonResponse
     {
         try {
-            $question = \Illuminate\Support\Facades\DB::transaction(
+            $question = DB::transaction(
                 fn () => $this->questionService->create($placementTest, $request->validated()),
             );
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Impossible de créer la question', [
+            Log::error('Impossible de créer la question', [
                 'test' => $placementTest->id,
                 'error' => $e->getMessage(),
             ]);
@@ -45,12 +47,14 @@ class PlacementQuestionController extends Controller
      */
     public function update(UpdatePlacementQuestionRequest $request, PlacementTest $placementTest, PlacementQuestion $question): JsonResponse
     {
+        $question = $placementTest->questions()->findOrFail($question->id);
+
         try {
-            $updated = \Illuminate\Support\Facades\DB::transaction(
+            $updated = DB::transaction(
                 fn () => $this->questionService->update($question, $request->validated()),
             );
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Impossible de mettre à jour la question', [
+            Log::error('Impossible de mettre à jour la question', [
                 'question' => $question->id,
                 'error' => $e->getMessage(),
             ]);
@@ -67,8 +71,9 @@ class PlacementQuestionController extends Controller
     /**
      * Delete a question and its options.
      */
-    public function destroy(PlacementQuestion $question): JsonResponse
+    public function destroy(PlacementTest $placementTest, PlacementQuestion $question): JsonResponse
     {
+        $question = $placementTest->questions()->findOrFail($question->id);
         $question->delete();
 
         return response()->json(['message' => 'Question supprimée.']);

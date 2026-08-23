@@ -58,6 +58,23 @@ function makePlacementAssessment(GradeLevel $gradeLevel, Subject $subject): Asse
     return $assessment->load('questions.options');
 }
 
+function placementResultToken(GradeLevel $gradeLevel, Assessment $assessment): string
+{
+    $question = $assessment->questions->first();
+    $correctOption = $question->options->firstWhere('is_correct', true);
+    $placementToken = getJson("/api/public/placement/{$gradeLevel->id}")
+        ->assertOk()
+        ->json('data.placement_token');
+
+    return postJson("/api/public/placement/{$gradeLevel->id}/evaluate", [
+        'placement_token' => $placementToken,
+        'results' => [[
+            'assessment_id' => $assessment->id,
+            'answers' => [$question->id => $correctOption->id],
+        ]],
+    ])->assertOk()->json('data.placement_result_token');
+}
+
 it('lists the active grade levels for the placement test', function () {
     getJson('/api/public/grade-levels')
         ->assertOk()
@@ -82,8 +99,11 @@ it('evaluates per subject without persisting anything', function () {
     $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
     $question = $assessment->questions->first();
     $correctOption = $question->options->firstWhere('is_correct', true);
+    $placementToken = getJson("/api/public/placement/{$this->gradeLevel->id}")
+        ->json('data.placement_token');
 
     postJson("/api/public/placement/{$this->gradeLevel->id}/evaluate", [
+        'placement_token' => $placementToken,
         'results' => [
             [
                 'assessment_id' => $assessment->id,
@@ -95,27 +115,34 @@ it('evaluates per subject without persisting anything', function () {
         ->assertJsonPath('data.results.0.result_level', 'level_3');
 });
 
-it('lets a visitor register and records one graded attempt per subject', function () {
+it('rejects an evaluation that is not tied to a server-issued attempt', function () {
     $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
     $question = $assessment->questions->first();
     $correctOption = $question->options->firstWhere('is_correct', true);
+
+    postJson("/api/public/placement/{$this->gradeLevel->id}/evaluate", [
+        'results' => [[
+            'assessment_id' => $assessment->id,
+            'answers' => [$question->id => $correctOption->id],
+        ]],
+    ])->assertUnprocessable();
+});
+
+it('lets a visitor register and records one graded attempt per subject', function () {
+    $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
 
     $response = postJson('/api/v1/register', [
         'first_name' => 'Karim',
         'last_name' => 'Benali',
         'email' => 'karim@example.com',
         'phone' => '0660000000',
-        'password' => 'secret123',
-        'password_confirmation' => 'secret123',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
         'student_first_name' => 'Yassine',
         'student_last_name' => 'Benali',
         'grade_level_id' => $this->gradeLevel->id,
-        'results' => [
-            [
-                'assessment_id' => $assessment->id,
-                'answers' => [$question->id => $correctOption->id],
-            ],
-        ],
+        'placement_result_token' => $placementResultToken,
     ]);
 
     $response->assertStatus(201)
@@ -127,27 +154,44 @@ it('lets a visitor register and records one graded attempt per subject', functio
     ]);
 });
 
+it('accepts a placement result only once during registration', function () {
+    $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
+
+    $payload = [
+        'first_name' => 'Karim',
+        'email' => 'karim@example.com',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
+        'student_first_name' => 'Yassine',
+        'grade_level_id' => $this->gradeLevel->id,
+        'placement_result_token' => $placementResultToken,
+    ];
+
+    postJson('/api/v1/register', $payload)->assertCreated();
+
+    postJson('/api/v1/register', [
+        ...$payload,
+        'email' => 'sara@example.com',
+        'student_first_name' => 'Sara',
+    ])->assertUnprocessable();
+});
+
 it('shows the prospect in the admin CRM with its attempt', function () {
     $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
-    $question = $assessment->questions->first();
-    $correctOption = $question->options->firstWhere('is_correct', true);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
 
     postJson('/api/v1/register', [
         'first_name' => 'Karim',
         'last_name' => 'Benali',
         'email' => 'karim@example.com',
         'phone' => '0660000000',
-        'password' => 'secret123',
-        'password_confirmation' => 'secret123',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
         'student_first_name' => 'Yassine',
         'student_last_name' => 'Benali',
         'grade_level_id' => $this->gradeLevel->id,
-        'results' => [
-            [
-                'assessment_id' => $assessment->id,
-                'answers' => [$question->id => $correctOption->id],
-            ],
-        ],
+        'placement_result_token' => $placementResultToken,
     ])->assertStatus(201);
 
     $admin = User::factory()->create(['status' => UserStatus::Active->value]);
@@ -174,16 +218,16 @@ it('lets the admin author a placement test for a level and subject', function ()
     $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
 
     $create = actingAs($admin, 'sanctum')
-        ->postJson('/api/v1/admin/assessments', [
+        ->postJson('/api/v1/admin/placement-tests', [
             'grade_level_id' => $this->gradeLevel->id,
             'subject_id' => $this->subject->id,
         ])
         ->assertStatus(201);
 
-    $assessmentId = $create->json('assessment.id');
+    $assessmentId = $create->json('test.id');
 
     actingAs($admin, 'sanctum')
-        ->postJson("/api/v1/admin/assessments/{$assessmentId}/questions", [
+        ->postJson("/api/v1/admin/placement-tests/{$assessmentId}/questions", [
             'question_type' => 'true_false',
             'prompt_fr' => 'Une unité est une référence de mesure.',
             'is_true' => true,
@@ -195,27 +239,41 @@ it('lets the admin author a placement test for a level and subject', function ()
         ->assertJsonPath('question.options.0.is_correct', true);
 });
 
+it('does not allow a placement question to be changed through another test URL', function () {
+    $admin = User::factory()->create(['status' => UserStatus::Active->value]);
+    $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
+
+    $firstTest = makePlacementAssessment($this->gradeLevel, $this->subject);
+    $otherSubject = Subject::create([
+        'code' => 'PC',
+        'name_ar' => 'فيزياء',
+        'name_fr' => 'Physique',
+        'sort_order' => 20,
+    ]);
+    $secondTest = makePlacementAssessment($this->gradeLevel, $otherSubject);
+
+    actingAs($admin, 'sanctum')
+        ->putJson("/api/v1/admin/placement-tests/{$firstTest->id}/questions/{$secondTest->questions->first()->id}", [
+            'prompt_fr' => 'Question qui ne doit pas être modifiée',
+        ])
+        ->assertNotFound();
+});
+
 it('exposes the full attempt detail of a prospect per subject', function () {
     $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
-    $question = $assessment->questions->first();
-    $correctOption = $question->options->firstWhere('is_correct', true);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
 
     $registered = postJson('/api/v1/register', [
         'first_name' => 'Karim',
         'last_name' => 'Benali',
         'email' => 'karim@example.com',
         'phone' => '0660000000',
-        'password' => 'secret123',
-        'password_confirmation' => 'secret123',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
         'student_first_name' => 'Yassine',
         'student_last_name' => 'Benali',
         'grade_level_id' => $this->gradeLevel->id,
-        'results' => [
-            [
-                'assessment_id' => $assessment->id,
-                'answers' => [$question->id => $correctOption->id],
-            ],
-        ],
+        'placement_result_token' => $placementResultToken,
     ])->assertStatus(201);
 
     $userId = $registered->json('user.id');

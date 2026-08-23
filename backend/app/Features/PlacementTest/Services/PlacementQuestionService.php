@@ -4,7 +4,6 @@ namespace App\Features\PlacementTest\Services;
 
 use App\Features\PlacementTest\Models\PlacementQuestion;
 use App\Features\PlacementTest\Models\PlacementTest;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Admin service for managing placement test questions.
@@ -62,7 +61,7 @@ class PlacementQuestionService
     {
         $question->options()->delete();
 
-        $options = $data['question_type'] === 'true_false'
+        $options = $question->question_type === 'true_false'
             ? [
                 ['option_text_fr' => 'Vrai', 'option_text_ar' => 'صحيح', 'is_correct' => (bool) $data['is_true']],
                 ['option_text_fr' => 'Faux', 'option_text_ar' => 'خطأ', 'is_correct' => ! (bool) $data['is_true']],
