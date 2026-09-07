@@ -23,7 +23,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'phone' => null,
             'password' => Hash::make('password123'),
-            'status' => UserStatus::PendingActivation->value,
+            'status' => UserStatus::Pending->value,
             'remember_token' => Str::random(10),
         ];
     }

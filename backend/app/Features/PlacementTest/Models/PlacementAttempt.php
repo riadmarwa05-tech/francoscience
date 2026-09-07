@@ -2,10 +2,12 @@
 
 namespace App\Features\PlacementTest\Models;
 
+use App\Enums\AssessmentType;
 use App\Enums\AttemptStatus;
 use App\Enums\ResultLevel;
 use App\Models\AssessmentAttempt;
 use App\Models\StudentProfile;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -21,6 +23,14 @@ class PlacementAttempt extends AssessmentAttempt
         'result_level' => ResultLevel::class,
         'status' => AttemptStatus::class,
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('placement', function (Builder $query) {
+            $query->join('assessments', 'assessment_attempts.assessment_id', '=', 'assessments.id')
+                ->where('assessments.assessment_type', AssessmentType::Placement->value);
+        });
+    }
 
     public function placementTest(): BelongsTo
     {

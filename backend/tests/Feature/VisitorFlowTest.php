@@ -6,9 +6,12 @@ use App\Models\Assessment;
 use App\Models\AssessmentOption;
 use App\Models\AssessmentQuestion;
 use App\Models\GradeLevel;
+use App\Models\ParentProfile;
 use App\Models\Role;
 use App\Models\Subject;
 use App\Models\User;
+use App\Notifications\ParentInvitationEmail;
+use Illuminate\Support\Facades\Notification;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -146,7 +149,12 @@ it('lets a visitor register and records one graded attempt per subject', functio
     ]);
 
     $response->assertStatus(201)
-        ->assertJsonPath('user.status', UserStatus::PendingActivation->value);
+        ->assertJsonPath('user.status', UserStatus::Pending->value);
+
+    $this->assertDatabaseHas('users', [
+        'email' => 'karim@example.com',
+        'status' => UserStatus::Pending->value,
+    ]);
 
     $this->assertDatabaseHas('assessment_attempts', [
         'assessment_id' => $assessment->id,
@@ -201,16 +209,96 @@ it('shows the prospect in the admin CRM with its attempt', function () {
         ->getJson('/api/v1/admin/prospects')
         ->assertOk()
         ->assertJsonPath('data.0.parent_name', 'Karim Benali')
+        ->assertJsonPath('data.0.status', 'pending_activation')
         ->assertJsonPath('data.0.score_percent', 100);
 });
 
+it('moves a prospect through the call and invitation workflow', function () {
+    Notification::fake();
+    $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
+
+    $registered = postJson('/api/v1/register', [
+        'first_name' => 'Karim',
+        'email' => 'karim@example.com',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
+        'student_first_name' => 'Yassine',
+        'grade_level_id' => $this->gradeLevel->id,
+        'placement_result_token' => $placementResultToken,
+    ])->assertCreated();
+
+    $parentId = $registered->json('user.parent_profile.id');
+    $admin = User::factory()->create(['status' => UserStatus::Active->value]);
+    $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
+
+    actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/confirm-call", [
+            'confirmed' => true,
+            'notes' => 'Parent joint et intéressé.',
+            'call_duration_minutes' => 10,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'pending_activation');
+
+    $this->assertDatabaseHas('parent_profiles', [
+        'id' => $parentId,
+        'status' => 'pending_activation',
+        'call_notes' => 'Parent joint et intéressé.',
+    ]);
+
+    actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/send-invitation", [
+            'channels' => ['email'],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'invited');
+
+    $parent = ParentProfile::findOrFail($parentId);
+    $this->assertDatabaseHas('account_invitations', [
+        'user_id' => $parent->user_id,
+        'status' => 'sent',
+    ]);
+    Notification::assertSentTo($parent->user, ParentInvitationEmail::class);
+});
+
 it('rejects a non-admin on the CRM', function () {
-    $parent = User::factory()->create(['status' => UserStatus::PendingActivation->value]);
+    $parent = User::factory()->create(['status' => UserStatus::Pending->value]);
     $parent->roles()->attach(Role::where('code', RoleCode::Parent->value)->first()->id);
 
     actingAs($parent, 'sanctum')
         ->getJson('/api/v1/admin/prospects')
         ->assertForbidden();
+});
+
+it('deletes a prospect permanently when the parent is not interested', function () {
+    $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
+    $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
+
+    $registered = postJson('/api/v1/register', [
+        'first_name' => 'Karim',
+        'email' => 'karim@example.com',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
+        'student_first_name' => 'Yassine',
+        'grade_level_id' => $this->gradeLevel->id,
+        'placement_result_token' => $placementResultToken,
+    ])->assertCreated();
+
+    $parentId = $registered->json('user.parent_profile.id');
+    $userId = $registered->json('user.id');
+    $studentId = ParentProfile::findOrFail($parentId)->students()->value('id');
+
+    $admin = User::factory()->create(['status' => UserStatus::Active->value]);
+    $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
+
+    actingAs($admin, 'sanctum')
+        ->deleteJson("/api/v1/admin/prospects/{$parentId}")
+        ->assertOk();
+
+    $this->assertDatabaseMissing('parent_profiles', ['id' => $parentId]);
+    $this->assertDatabaseMissing('users', ['id' => $userId]);
+    $this->assertDatabaseMissing('student_profiles', ['id' => $studentId]);
 });
 
 it('lets the admin author a placement test for a level and subject', function () {
@@ -276,13 +364,13 @@ it('exposes the full attempt detail of a prospect per subject', function () {
         'placement_result_token' => $placementResultToken,
     ])->assertStatus(201);
 
-    $userId = $registered->json('user.id');
+    $parentId = $registered->json('user.parent_profile.id');
 
     $admin = User::factory()->create(['status' => UserStatus::Active->value]);
     $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
 
     actingAs($admin, 'sanctum')
-        ->getJson("/api/v1/admin/prospects/{$userId}/attempts")
+        ->getJson("/api/v1/admin/prospects/{$parentId}/attempts")
         ->assertOk()
         ->assertJsonPath('data.parent_name', 'Karim Benali')
         ->assertJsonPath('data.student_name', 'Yassine Benali')

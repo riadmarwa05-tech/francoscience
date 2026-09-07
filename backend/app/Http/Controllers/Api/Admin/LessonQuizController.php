@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\AssessmentType;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\StoreQuestionRequest;
+use App\Http\Requests\Admin\StoreLessonQuizQuestionRequest;
 use App\Http\Requests\Admin\StoreQuizRequest;
-use App\Http\Requests\Admin\UpdateQuestionRequest;
+use App\Http\Requests\Admin\UpdateLessonQuizQuestionRequest;
 use App\Http\Requests\Admin\UpdateQuizRequest;
 use App\Models\Assessment;
 use App\Models\AssessmentQuestion;
@@ -72,7 +72,7 @@ class LessonQuizController extends Controller
         return response()->json(['message' => 'Quiz supprimé']);
     }
 
-    public function storeQuestion(StoreQuestionRequest $request, int $quizId): JsonResponse
+    public function storeQuestion(StoreLessonQuizQuestionRequest $request, int $quizId): JsonResponse
     {
         $quiz = $this->quizFor(null, $quizId);
 
@@ -89,7 +89,7 @@ class LessonQuizController extends Controller
         return response()->json($question->load('options'), 201);
     }
 
-    public function updateQuestion(UpdateQuestionRequest $request, int $quizId, int $questionId): JsonResponse
+    public function updateQuestion(UpdateLessonQuizQuestionRequest $request, int $quizId, int $questionId): JsonResponse
     {
         $quiz = $this->quizFor(null, $quizId);
         $question = AssessmentQuestion::where('assessment_id', $quiz->id)->findOrFail($questionId);

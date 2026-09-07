@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\StudentProfileStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +24,7 @@ class StudentProfile extends Model
 
     protected $casts = [
         'date_of_birth' => 'date',
+        'status' => StudentProfileStatus::class,
     ];
 
     protected static function boot()
@@ -54,5 +56,10 @@ class StudentProfile extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(StudentProgramEnrollment::class, 'student_profile_id');
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === StudentProfileStatus::Active;
     }
 }

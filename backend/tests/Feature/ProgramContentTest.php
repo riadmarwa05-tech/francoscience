@@ -127,7 +127,7 @@ it('exposes the full program tree through the show endpoint', function () {
 });
 
 it('rejects a non-admin from creating learning items', function () {
-    $parent = User::factory()->create(['status' => UserStatus::PendingActivation->value]);
+    $parent = User::factory()->create(['status' => UserStatus::Pending->value]);
     $parent->roles()->attach(Role::where('code', RoleCode::Parent->value)->first()->id);
 
     actingAs($parent, 'sanctum')

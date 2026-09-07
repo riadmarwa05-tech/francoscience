@@ -2,140 +2,368 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Enums\RoleCode;
+use App\Enums\AssessmentType;
+use App\Enums\ParentProfileStatus;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\UpdateProspectRequest;
-use App\Http\Resources\Admin\ProspectResource;
+use App\Http\Requests\Admin\ConfirmCallRequest;
+use App\Http\Requests\Admin\SendInvitationRequest;
+use App\Http\Requests\Admin\VerifyPaymentRequest;
+use App\Http\Resources\ProspectResource;
 use App\Models\AssessmentAttempt;
-use App\Models\AssessmentAttemptAnswer;
-use App\Models\AssessmentOption;
-use App\Models\StudentProfile;
-use App\Models\User;
+use App\Models\AuditLog;
+use App\Models\InvitationTemplate;
+use App\Models\ParentProfile;
+use App\Services\ParentInvitationService;
+use App\Services\ParentOfferService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProspectController extends Controller
 {
+    public function __construct(
+        private readonly ParentInvitationService $invitationService,
+        private readonly ParentOfferService $offerService,
+    ) {}
+
     /**
-     * CRM queue: self-registered parents with their child and latest placement
-     * attempt, so agents know who to contact. Accepts an optional comma-separated
-     * `status` filter.
+     * Liste des prospects avec filtres
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('code', RoleCode::Parent->value))
+        $query = ParentProfile::query()
             ->with([
-                'parentProfile.students.attempts' => fn ($q) => $q->latest('id'),
-            ]);
+                'user',
+                'students.attempts.assessment.subject',
+                'subscriptions.plan',
+                'accountInvitations' => fn ($q) => $q->latest(),
+            ])
+            ->orderBy('created_at', 'desc');
 
-        if ($request->filled('status')) {
-            $query->whereIn('status', explode(',', (string) $request->query('status')));
+        // Filtres par statut global
+        if ($request->has('status')) {
+            $status = $request->status;
+            // Compatibilité frontend : "pending" -> "pending_activation"
+            if ($status === 'pending') {
+                $status = 'pending_activation';
+            }
+            $query->where('status', $status);
         }
 
-        $prospects = $query->latest('created_at')->paginate(50)->withQueryString();
+        // Filtre par statut global dérivé (pour UI)
+        if ($request->has('global_status')) {
+            $globalStatus = $request->global_status;
+
+            // Compatibilité frontend : "pending" -> "pending_activation"
+            if ($globalStatus === 'pending') {
+                $globalStatus = 'pending_activation';
+            }
+
+            $query->where('status', $globalStatus);
+        }
+
+        if ($request->has('search')) {
+            $search = $request->search;
+            $query->whereHas('user', function ($q) use ($search) {
+                $q->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        $prospects = $query->paginate(20);
+
+        return ProspectResource::collection($prospects)->response()
+            ->setStatusCode(200);
+    }
+
+    /**
+     * Enregistre les notes d'appel admin (sans changer le statut)
+     */
+    public function confirmCall(ConfirmCallRequest $request, int $id): JsonResponse
+    {
+        $parent = ParentProfile::with('user')->findOrFail($id);
+
+        if ($parent->status !== ParentProfileStatus::PendingActivation) {
+            return response()->json([
+                'message' => 'Ce prospect ne peut pas être contacté (statut invalide).',
+            ], 422);
+        }
+
+        $validated = $request->validated();
+
+        $parent->update([
+            'called_at' => now(),
+            'call_notes' => $validated['notes'] ?? null,
+            'call_duration_minutes' => $validated['call_duration_minutes'] ?? null,
+        ]);
+
+        AuditLog::create([
+            'actor_user_id' => request()->user()?->id,
+            'event_type' => 'call_confirmed',
+            'auditable_type' => ParentProfile::class,
+            'auditable_id' => $parent->id,
+            'new_values' => [
+                'call_notes' => $validated['notes'] ?? null,
+            ],
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+        ]);
 
         return response()->json([
-            'data' => ProspectResource::collection($prospects),
-            'meta' => [
-                'total' => $prospects->total(),
-                'per_page' => $prospects->perPage(),
-                'current_page' => $prospects->currentPage(),
-                'last_page' => $prospects->lastPage(),
+            'message' => 'Appel enregistré.',
+            'data' => $parent->fresh(),
+        ]);
+    }
+
+    /**
+     * Envoie l'invitation (email/WhatsApp)
+     */
+    public function sendInvitation(SendInvitationRequest $request, int $id): JsonResponse
+    {
+        $parent = ParentProfile::with('user')->findOrFail($id);
+
+        if (! in_array($parent->status, [ParentProfileStatus::PendingActivation, ParentProfileStatus::Invited], true)) {
+            return response()->json([
+                'message' => 'L\'utilisateur n\'est pas dans un statut permettant l\'envoi d\'une invitation.',
+            ], 422);
+        }
+
+        $channels = $request->validated()['channels'];
+
+        // Get the default registration template
+        $template = InvitationTemplate::where('name', "Invitation d'inscription (Défaut)")->first();
+
+        app(ParentInvitationService::class)->sendInvitation($parent, $channels, $template?->id);
+
+        return response()->json([
+            'message' => 'Invitation envoyée avec succès.',
+            'data' => $parent->fresh(),
+        ]);
+    }
+
+    /**
+     * Supprime définitivement un prospect qui ne souhaite pas continuer.
+     */
+    public function destroy(int $id): JsonResponse
+    {
+        $parent = ParentProfile::with('user')->findOrFail($id);
+
+        DB::transaction(function () use ($parent): void {
+            $user = $parent->user;
+
+            $parent->students()->withTrashed()->get()->each(
+                fn ($student): bool => $student->forceDelete(),
+            );
+            $parent->forceDelete();
+            $user?->forceDelete();
+        });
+
+        return response()->json([
+            'message' => 'Le prospect a été supprimé définitivement.',
+        ]);
+    }
+
+    /**
+     * Liste des paiements en attente de validation
+     */
+    public function pendingPayments(Request $request): JsonResponse
+    {
+        $parents = ParentProfile::query()
+            ->whereHas('subscriptions.paymentProofs', function ($q) {
+                $q->where('status', 'submitted');
+            })
+            ->with(['user', 'subscriptions.plan', 'students'])
+            ->paginate(20);
+
+        return response()->json([
+            'data' => $parents,
+        ]);
+    }
+
+    /**
+     * Valide ou rejette un paiement
+     */
+    public function verifyPayment(VerifyPaymentRequest $request, int $id): JsonResponse
+    {
+        $parent = ParentProfile::findOrFail($id);
+
+        $pendingSubscription = $parent->subscriptions()
+            ->whereHas('paymentProofs', function ($q) {
+                $q->where('status', 'submitted');
+            })->first();
+
+        if (! $pendingSubscription) {
+            return response()->json([
+                'message' => 'Ce paiement n\'est pas en attente de validation.',
+            ], 422);
+        }
+
+        $validated = $request->validated();
+        $approved = $validated['action'] === 'approve';
+        $rejectionReason = $validated['rejection_reason'] ?? null;
+
+        app(ParentOfferService::class)->verifyPayment($pendingSubscription, $approved, $validated['rejection_reason'] ?? null);
+
+        $message = $approved
+            ? 'Paiement validé. Inscriptions créées.'
+            : 'Paiement rejeté.';
+
+        return response()->json([
+            'message' => $message,
+            'data' => $parent->fresh(),
+        ]);
+    }
+
+    /**
+     * Détail d'un prospect
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $parent = ParentProfile::with(['user', 'students', 'subscriptions.plan'])->findOrFail($id);
+
+        return response()->json([
+            'data' => (new ProspectResource($parent))->toArray($request),
+        ]);
+    }
+
+    /**
+     * Met à jour un prospect (ex: changer statut manuellement)
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $parent = ParentProfile::with('user')->findOrFail($id);
+
+        $validated = $request->validate([
+            'status' => ['sometimes', Rule::enum(ParentProfileStatus::class)],
+        ]);
+
+        if (isset($validated['status'])) {
+            $parent->update(['status' => $validated['status']]);
+        }
+
+        return response()->json([
+            'data' => (new ProspectResource($parent->fresh()))->toArray($request),
+        ]);
+    }
+
+    /**
+     * Tentatives d'évaluation d'un prospect (par élève)
+     */
+    public function attempts(int $id): JsonResponse
+    {
+        $parent = ParentProfile::with('students')->findOrFail($id);
+
+        $attempts = $parent->students->flatMap(function ($student) {
+            $attempts = AssessmentAttempt::query()
+                ->where('student_profile_id', $student->id)
+                ->whereHas('assessment', function ($query) {
+                    $query->where('assessment_type', AssessmentType::Placement->value);
+                })
+                ->with([
+                    'assessment' => function ($query) {
+                        $query->with([
+                            'subject:id,code,name_fr,name_ar',
+                            'gradeLevel:id,code,name_fr',
+                        ]);
+                    },
+                    'answers.question',
+                    'answers.selectedOption',
+                ])
+                ->get();
+
+            $attempts->each(function ($attempt) {
+                $attempt->load('assessment.subject:id,code,name_fr,name_ar');
+            });
+
+            return $attempts->map(function ($attempt) use ($student) {
+                $assessment = $attempt->assessment;
+                $subject = $assessment ? $assessment->subject : null;
+
+                return [
+                    'id' => $attempt->id,
+                    'assessment_id' => $assessment?->id,
+                    'title_fr' => $assessment?->title_fr,
+                    'title_ar' => $assessment?->title_ar,
+                    'grade_level' => $assessment?->gradeLevel,
+                    'student' => [
+                        'id' => $student->id,
+                        'first_name' => $student->first_name,
+                        'last_name' => $student->last_name,
+                    ],
+                    'subject' => $subject ? [
+                        'id' => $subject->id ?? null,
+                        'code' => $subject->code ?? null,
+                        'name_fr' => $subject->name_fr ?? null,
+                    ] : null,
+                    'score_percent' => $attempt->score_percent,
+                    'score_points' => $attempt->score_points,
+                    'max_points' => $attempt->max_points,
+                    'result_level' => $attempt->result_level?->value,
+                    'submitted_at' => $attempt->submitted_at,
+                    'graded_at' => $attempt->graded_at,
+                    'questions' => $attempt->answers->map(function ($answer) {
+                        return [
+                            'id' => $answer->id,
+                            'question_id' => $answer->question_id,
+                            'prompt_fr' => $answer->question->prompt_fr ?? null,
+                            'question_type' => $answer->question->question_type ?? null,
+                            'is_correct' => $answer->is_correct,
+                            'points_awarded' => $answer->points_awarded,
+                            'options' => $answer->question->options->map(function ($option) {
+                                return [
+                                    'id' => $option->id,
+                                    'option_text_fr' => $option->option_text_fr,
+                                    'is_correct' => $option->is_correct,
+                                ];
+                            })->values(),
+                        ];
+                    }),
+                ];
+            });
+        });
+
+        return response()->json([
+            'data' => [
+                'parent_name' => $parent->user ? $parent->user->first_name.' '.$parent->user->last_name : '',
+                'student_name' => $parent->students->first() ? $parent->students->first()->first_name.' '.$parent->students->first()->last_name : '',
+                'attempts' => $attempts,
             ],
         ]);
     }
 
     /**
-     * Update the CRM status of a prospect (contacted, activated, ...).
+     * Historique des invitations envoyées avec leur contenu
      */
-    public function update(UpdateProspectRequest $request, User $user): JsonResponse
+    public function invitations(int $id): JsonResponse
     {
-        $user->update(['status' => $request->validated()['status']]);
+        $parent = ParentProfile::with('user')->findOrFail($id);
 
-        return response()->json([
-            'message' => 'Statut mis à jour.',
-            'data' => new ProspectResource($user->load('parentProfile.students.attempts')),
-        ]);
-    }
-
-    /**
-     * Full placement result of a prospect: every graded attempt grouped per
-     * subject, with the questions, the selected answers and the points awarded.
-     */
-    public function attempts(Request $request, User $user): JsonResponse
-    {
-        /** @var StudentProfile|null $student */
-        $student = $user->parentProfile?->students()
-            ->with([
-                'attempts' => fn ($q) => $q
-                    ->where('status', 'graded')
-                    ->with(['assessment.gradeLevel', 'assessment.subject']),
-                'attempts.answers' => fn ($q) => $q->with(['question.options', 'selectedOption']),
-            ])
-            ->first();
-
-        if ($student === null) {
-            return response()->json(['data' => null]);
-        }
-
-        $attempts = $student->attempts
-            ->map(function (AssessmentAttempt $attempt): array {
+        $invitations = AccountInvitation::where('user_id', $parent->user_id)
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($invitation) {
                 return [
-                    'id' => $attempt->id,
-                    'assessment_id' => $attempt->assessment_id,
-                    'title_fr' => $attempt->assessment->title_fr,
-                    'title_ar' => $attempt->assessment->title_ar,
-                    'grade_level' => $attempt->assessment->gradeLevel !== null ? [
-                        'id' => $attempt->assessment->gradeLevel->id,
-                        'code' => $attempt->assessment->gradeLevel->code,
-                        'name_fr' => $attempt->assessment->gradeLevel->name_fr,
-                    ] : null,
-                    'subject' => $attempt->assessment->subject !== null ? [
-                        'id' => $attempt->assessment->subject->id,
-                        'code' => $attempt->assessment->subject->code,
-                        'name_fr' => $attempt->assessment->subject->name_fr,
-                    ] : null,
-                    'score_points' => $attempt->score_points !== null ? (float) $attempt->score_points : null,
-                    'max_points' => $attempt->max_points !== null ? (float) $attempt->max_points : null,
-                    'score_percent' => $attempt->score_percent !== null ? (float) $attempt->score_percent : null,
-                    'result_level' => $attempt->result_level,
-                    'submitted_at' => $attempt->submitted_at?->format('Y-m-d H:i'),
-                    'questions' => $attempt->answers
-                        ->map(fn (AssessmentAttemptAnswer $answer): array => [
-                            'question_id' => $answer->question_id,
-                            'question_type' => $answer->question?->question_type,
-                            'prompt_fr' => $answer->question?->prompt_fr,
-                            'prompt_ar' => $answer->question?->prompt_ar,
-                            'points' => $answer->question?->points !== null ? (float) $answer->question->points : null,
-                            'options' => $answer->question?->options
-                                ->map(fn (AssessmentOption $option): array => [
-                                    'id' => $option->id,
-                                    'option_text_fr' => $option->option_text_fr,
-                                    'is_correct' => (bool) $option->is_correct,
-                                ])
-                                ->values()
-                                ->all() ?? [],
-                            'selected_option_id' => $answer->selected_option_id,
-                            'answer_text' => $answer->answer_text,
-                            'is_correct' => $answer->is_correct,
-                            'points_awarded' => $answer->points_awarded !== null ? (float) $answer->points_awarded : null,
-                        ])
-                        ->values()
-                        ->all(),
+                    'id' => $invitation->id,
+                    'status' => $invitation->status,
+                    'delivery_channel' => $invitation->delivery_channel,
+                    'destination' => $invitation->destination,
+                    'template_name' => $invitation->template_name,
+                    'subject' => $invitation->subject,
+                    'body' => $invitation->body,
+                    'sent_at' => $invitation->sent_at,
+                    'accepted_at' => $invitation->accepted_at,
+                    'expires_at' => $invitation->expires_at,
+                    'created_at' => $invitation->created_at,
                 ];
-            })
-            ->values()
-            ->all();
+            });
 
         return response()->json([
             'data' => [
-                'parent_name' => trim($user->first_name.' '.($user->last_name ?? '')),
-                'email' => $user->email,
-                'phone' => $user->phone,
-                'student_name' => trim($student->first_name.' '.($student->last_name ?? '')),
-                'status' => $user->status,
-                'attempts' => $attempts,
+                'parent_name' => $parent->user ? $parent->user->first_name.' '.$parent->user->last_name : '',
+                'invitations' => $invitations,
             ],
         ]);
     }

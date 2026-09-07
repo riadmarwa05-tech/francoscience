@@ -9,7 +9,6 @@ import type {
   PlacementSubjectBlock,
   PlacementTest,
   PlacementAnswerBlock,
-  RegisterVisitorPayload,
   SubjectEvaluationResult,
 } from "@/lib/services";
 import type { AssessmentQuestion } from "@/lib/types";

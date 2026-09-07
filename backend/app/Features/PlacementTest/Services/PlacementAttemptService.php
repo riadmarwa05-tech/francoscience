@@ -3,10 +3,9 @@
 namespace App\Features\PlacementTest\Services;
 
 use App\Enums\AttemptStatus;
-use App\Enums\ResultLevel;
 use App\Features\PlacementTest\Models\PlacementAttempt;
 use App\Features\PlacementTest\Models\PlacementAttemptAnswer;
-use App\Features\PlacementTest\Models\PlacementTest;
+use App\Models\Assessment;
 use App\Models\StudentProfile;
 use Illuminate\Support\Facades\DB;
 
@@ -23,16 +22,16 @@ class PlacementAttemptService
      * @param  array<int>|null  $questionIds
      */
     public function recordGradedAttempt(
-        PlacementTest $placementTest,
+        Assessment $assessment,
         StudentProfile $student,
         array $answers,
         ?array $questionIds = null,
     ): PlacementAttempt {
-        $result = (new PlacementEvaluationService())->evaluate($placementTest, $answers, $questionIds);
+        $result = (new PlacementEvaluationService)->evaluate($assessment, $answers, $questionIds);
 
-        return DB::transaction(function () use ($placementTest, $student, $answers, $result): PlacementAttempt {
+        return DB::transaction(function () use ($assessment, $student, $answers, $result): PlacementAttempt {
             $attempt = PlacementAttempt::create([
-                'assessment_id' => $placementTest->id,
+                'assessment_id' => $assessment->id,
                 'student_profile_id' => $student->id,
                 'status' => AttemptStatus::Graded->value,
                 'started_at' => now(),

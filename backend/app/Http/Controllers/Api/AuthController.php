@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AssessmentType;
+use App\Enums\ParentProfileStatus;
 use App\Enums\RoleCode;
+use App\Enums\StudentProfileStatus;
 use App\Enums\UserStatus;
+use App\Features\PlacementTest\Services\PlacementAttemptService;
 use App\Features\PlacementTest\Services\PlacementAttemptTokenService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
@@ -16,7 +19,6 @@ use App\Models\ParentProfile;
 use App\Models\Role;
 use App\Models\StudentProfile;
 use App\Models\User;
-use App\Services\AssessmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,8 +28,8 @@ use Illuminate\Support\Str;
 class AuthController extends Controller
 {
     public function __construct(
-        private readonly AssessmentService $assessmentService,
         private readonly PlacementAttemptTokenService $attemptTokenService,
+        private readonly PlacementAttemptService $attemptService,
     ) {}
 
     /**
@@ -50,14 +52,19 @@ class AuthController extends Controller
             return response()->json(['message' => $exception->getMessage()], 422);
         }
 
+        $assessmentIds = array_column($placementResults, 'assessment_id');
+
+        $assessmentsDB = Assessment::query()
+            ->whereIn('id', $assessmentIds)
+            ->where('assessment_type', AssessmentType::Placement->value)
+            ->where('grade_level_id', $validated['grade_level_id'])
+            ->where('is_published', true)
+            ->get()
+            ->keyBy('id');
+
         $assessments = [];
         foreach ($placementResults as $result) {
-            $assessment = Assessment::query()
-                ->where('id', $result['assessment_id'])
-                ->where('assessment_type', AssessmentType::Placement->value)
-                ->where('grade_level_id', $validated['grade_level_id'])
-                ->where('is_published', true)
-                ->first();
+            $assessment = $assessmentsDB->get($result['assessment_id']);
 
             if ($assessment === null) {
                 return response()->json([
@@ -76,8 +83,8 @@ class AuthController extends Controller
                     'last_name' => $validated['last_name'] ?? null,
                     'email' => $validated['email'] ?? null,
                     'phone' => $validated['phone'] ?? null,
-                    'password' => Hash::make(Str::random(64)),
-                    'status' => UserStatus::PendingActivation->value,
+                    'password' => Hash::make(Str::random(16)),
+                    'status' => UserStatus::Pending->value,
                 ]);
 
                 $parentRole = Role::where('code', RoleCode::Parent->value)->first();
@@ -89,6 +96,7 @@ class AuthController extends Controller
                 $parentProfile = ParentProfile::create([
                     'user_id' => $user->id,
                     'preferred_contact_channel' => ! empty($validated['phone']) ? 'phone' : 'email',
+                    'status' => ParentProfileStatus::PendingActivation,
                 ]);
 
                 /** @var StudentProfile $student */
@@ -97,15 +105,15 @@ class AuthController extends Controller
                     'first_name' => $validated['student_first_name'],
                     'last_name' => $validated['student_last_name'] ?? null,
                     'date_of_birth' => $validated['student_date_of_birth'] ?? null,
-                    'status' => 'pending',
+                    'status' => StudentProfileStatus::Inactive->value,
                 ]);
 
                 foreach ($placementResults as $index => $result) {
-                    $this->assessmentService->recordGradedAttempt(
+                    $this->attemptService->recordGradedAttempt(
                         $assessments[$index],
                         $student,
                         $result['answers'],
-                        $result['question_ids'],
+                        $result['question_ids'] ?? null,
                     );
                 }
 
@@ -121,7 +129,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Inscription enregistrée. Un conseiller pédagogique vous contactera.',
-            'user' => new UserResource($user->load('roles')),
+            'user' => new UserResource($user->load('roles', 'parentProfile')),
         ], 201);
     }
 
@@ -142,16 +150,11 @@ class AuthController extends Controller
         }
 
         if ($user->status === UserStatus::Suspended || $user->status === UserStatus::Archived) {
-            return response()->json([
-                'message' => 'Ce compte est désactivé. Contactez le support.',
-            ], 403);
+            return response()->json(['message' => 'Compte inactif ou suspendu.'], 403);
         }
 
         $user->update([
             'last_login_at' => now(),
-            'status' => $user->status === UserStatus::Invited
-                ? UserStatus::PendingActivation
-                : $user->status,
         ]);
 
         $token = $user->createToken('auth_token')->plainTextToken;

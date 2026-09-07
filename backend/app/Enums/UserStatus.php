@@ -4,9 +4,17 @@ namespace App\Enums;
 
 enum UserStatus: string
 {
-    case Invited = 'invited';
-    case PendingActivation = 'pending_activation';
+    // Compte créé mais mot de passe non défini
+    case Pending = 'pending';
+
+    // Compte actif (mot de passe défini)
     case Active = 'active';
+
     case Suspended = 'suspended';
     case Archived = 'archived';
+
+    public function isPending(): bool
+    {
+        return $this === self::Pending;
+    }
 }

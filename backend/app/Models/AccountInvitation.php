@@ -16,6 +16,9 @@ class AccountInvitation extends Model
         'sent_at',
         'accepted_at',
         'expires_at',
+        'subject',
+        'body',
+        'template_name',
     ];
 
     protected $casts = [

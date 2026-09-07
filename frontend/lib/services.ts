@@ -95,6 +95,13 @@ export const authApi = {
   login: (login: string, password: string) =>
     api.post<LoginResponse>("/api/v1/login", { login, password }),
   logout: () => api.post<{ message: string }>("/api/v1/logout"),
+  checkActivationToken: (token: string) =>
+    api.get<{ valid: boolean }>(`/api/public/activation/check/${token}`),
+  activateAccount: (payload: { token: string; email: string; password: string }) =>
+    api.post<{ message: string; access_token: string; token_type: string; redirect: string; user: User }>(
+      "/api/public/activation",
+      payload,
+    ),
 };
 
 export interface ProspectAttemptDetail {
@@ -134,6 +141,17 @@ export interface ProspectAttemptsDetail {
 
 export const crmApi = {
   prospects: () => api.get<ProspectsResponse>("/api/v1/admin/prospects"),
+  confirmCall: (id: number, confirmed = true, notes?: string) =>
+    api.post<{ message: string }>(`/api/v1/admin/prospects/${id}/confirm-call`, {
+      confirmed,
+      notes,
+    }),
+  sendInvitation: (id: number, channels: Array<"email" | "whatsapp">) =>
+    api.post<{ message: string }>(`/api/v1/admin/prospects/${id}/send-invitation`, {
+      channels,
+    }),
+  deleteProspect: (id: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/prospects/${id}`),
   updateStatus: (userId: number, status: string) =>
     api.put<{ message: string }>(`/api/v1/admin/prospects/${userId}`, {
       status,
@@ -142,6 +160,58 @@ export const crmApi = {
     api.get<{ data: ProspectAttemptsDetail | null }>(
       `/api/v1/admin/prospects/${userId}/attempts`,
     ),
+};
+
+export interface InvitationTemplate {
+  id: number;
+  name: string;
+  subject: string;
+  body: string;
+  created_at: string;
+}
+
+export const invitationTemplateApi = {
+  list: () => api.get<{ data: InvitationTemplate[] }>("/api/v1/admin/invitation-templates"),
+  create: (payload: Partial<InvitationTemplate>) =>
+    api.post<{ message: string; data: InvitationTemplate }>("/api/v1/admin/invitation-templates", payload),
+  update: (id: number, payload: Partial<InvitationTemplate>) =>
+    api.put<{ message: string; data: InvitationTemplate }>(`/api/v1/admin/invitation-templates/${id}`, payload),
+  destroy: (id: number) => api.delete<{ message: string }>(`/api/v1/admin/invitation-templates/${id}`),
+};
+
+export interface InvitationLog {
+  id: number;
+  user_id: number;
+  destination: string;
+  delivery_channel: string;
+  status: string;
+  sent_at: string | null;
+  accepted_at: string | null;
+  created_at: string;
+  user?: {
+    first_name: string;
+    last_name: string | null;
+    email: string | null;
+  };
+}
+
+export const invitationApi = {
+  list: (status?: string, search?: string) => {
+    const params = new URLSearchParams();
+    if (status) params.append("status", status);
+    if (search) params.append("search", search);
+    return api.get<{ data: InvitationLog[] }>(`/api/v1/admin/invitations?${params.toString()}`);
+  },
+  create: (payload: {
+    role: string;
+    first_name: string;
+    email?: string;
+    phone?: string;
+    delivery_channel?: string;
+    template_id?: number;
+    custom_subject?: string;
+    custom_body?: string;
+  }) => api.post<{ message: string; link: string }>("/api/v1/admin/invitations", payload),
 };
 
 export interface EnrollmentRow {
@@ -570,3 +640,11 @@ export const subscriptionPlanApi = {
   destroy: (id: number) =>
     api.delete<{ message: string }>(`/api/v1/admin/subscription-plans/${id}`),
 };
+
+
+export const parentApi = {
+  getDashboard: () => api.get<DataWrapper<import("@/lib/types").ParentDashboardData>>("/api/v1/parent/dashboard"),
+  chooseOffer: (planId: number) => api.post<{ message: string }>("/api/v1/parent/offer/choose", { plan_id: planId }),
+  regenerateStudentCode: (studentId: number) => api.post<{ message: string, code: string }>("/api/v1/parent/student-code/regenerate", { student_id: studentId }),
+};
+

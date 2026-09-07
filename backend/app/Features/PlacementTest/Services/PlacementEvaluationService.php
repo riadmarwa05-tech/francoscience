@@ -4,8 +4,8 @@ namespace App\Features\PlacementTest\Services;
 
 use App\Enums\ResultLevel;
 use App\Features\PlacementTest\Models\PlacementTest;
+use App\Models\Assessment;
 use App\Models\AssessmentOption;
-use Illuminate\Support\Collection;
 
 /**
  * Service for evaluating placement tests (public visitor flow).
@@ -28,9 +28,9 @@ class PlacementEvaluationService
      * @param  array<int>|null  $questionIds
      * @return array{score_points: float, max_points: float, score_percent: float, result_level: ResultLevel, details: array<int, array{question_id: int, is_correct: bool, points_awarded: float}>}
      */
-    public function evaluate(PlacementTest $placementTest, array $answers, ?array $questionIds = null): array
+    public function evaluate(Assessment $assessment, array $answers, ?array $questionIds = null): array
     {
-        $questions = $placementTest->questions()->with('options')->get();
+        $questions = $assessment->questions()->with('options')->get();
 
         if ($questionIds !== null) {
             $questions = $questions->whereIn('id', $questionIds)->values();

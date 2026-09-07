@@ -6,6 +6,7 @@ use App\Enums\RoleCode;
 use App\Enums\UserStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -68,6 +69,16 @@ class User extends Authenticatable
     public function studentProfile(): HasOne
     {
         return $this->hasOne(StudentProfile::class);
+    }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(AccountInvitation::class);
+    }
+
+    public function paymentProofsSubmitted(): HasMany
+    {
+        return $this->hasMany(PaymentProof::class, 'submitted_by_user_id');
     }
 
     public function hasRole(string $code): bool

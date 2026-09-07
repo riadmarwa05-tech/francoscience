@@ -9,6 +9,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentOption;
 use App\Models\AssessmentQuestion;
 use App\Models\GradeLevel;
+use App\Models\InvitationTemplate;
 use App\Models\LearningItem;
 use App\Models\Lesson;
 use App\Models\Program;
@@ -17,6 +18,7 @@ use App\Models\Role;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -27,6 +29,7 @@ class DatabaseSeeder extends Seeder
         $this->seedCatalog();
         $this->seedPlacementTests();
         $this->seedDemoProgram();
+        $this->seedInvitationTemplates();
     }
 
     private function seedRoles(): void
@@ -93,103 +96,99 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /**
-     * Placement tests: one assessment per (grade level, subject).
-     * The visitor sees 10 random questions per subject for the chosen level.
-     */
     private function seedPlacementTests(): void
     {
         $questionsByLevel = [
             '1AC' => [
                 'MATH' => [
-                    ...$this->qcm('Que signifie le verbe « mesurer » ?', 'ماذا يعني الفعل « mesurer »؟', [
+                    ...$this->qcm('Que signifie le verbe "mesurer" ?', 'ماذا يعني الفعل "mesurer"؟', [
                         ['Déterminer une valeur avec un instrument', true],
                         ['Deviner approximativement', false],
                         ['Dessiner un graphique', false],
                     ]),
-                    ...$this->qcm('Le verbe « calculer » signifie :', 'الفعل « calculer » يعني :', [
+                    ...$this->qcm('Le verbe "calculer" signifie :', 'الفعل "calculer" signifie :', [
                         ['Effectuer les opérations demandées', true],
                         ['Dessiner une figure', false],
                         ['Réciter la leçon', false],
                     ]),
-                    ...$this->qcm('Dans la consigne « Démontrez que AB = CD », que faut-il faire ?', 'في التعليمات « Démontrez que AB = CD »، ماذا يجب أن نفعل؟', [
+                    ...$this->qcm('Dans la consigne "Démontrez que AB = CD", que faut-il faire ?', 'في التعليمات "Démontrez que AB = CD"، ماذا يجب أن نفعل؟', [
                         ['Mesurer avec la règle', false],
-                        ["Prouver l'égalité par un raisonnement logique", true],
-                        ["Recopier l'énoncé", false],
+                        ['Prouver l\'égalité par un raisonnement logique', true],
+                        ['Recopier l\'énoncé', false],
                     ]),
                     ...$this->qcm('Comparer deux grandeurs signifie :', 'مقارنة مقدارين تعني :', [
                         ['Les additionner', false],
                         ['Les diviser entre eux', false],
                         ['Mettre en évidence ce qui est semblable et différent', true],
                     ]),
-                    ...$this->qcm('Le verbe « ordonner » signifie :', 'الفعل « ordonner » يعني :', [
+                    ...$this->qcm('Le verbe "ordonner" signifie :', 'الفعل "ordonner" signifie :', [
                         ['Classer selon un ordre précis', true],
                         ['Additionner des nombres', false],
                         ['Barrer des informations', false],
                     ]),
-                    ...$this->qcm('En géométrie, « tracer » un cercle signifie :', 'في الهندسة، « رسم » دائرة يعني :', [
+                    ...$this->qcm('En géométrie, "tracer" un cercle signifie :', 'في الهندسة، "رسم" دائرة يعني :', [
                         ['Le dessiner précisément avec un compas', true],
                         ['Le calculer mentalement', false],
                         ['Le mesurer sans dessiner', false],
                     ]),
-                    ...$this->qcm('En sciences, qu\'est-ce qu\'une « unité » ?', 'في العلوم، ما هي « الوحدة » ؟', [
+                    ...$this->qcm('En sciences, qu\'est-ce qu\'une "unité" ?', 'في العلوم، ما هي "الوحدة" ؟', [
                         ['La référence de mesure (m, s, kg)', true],
                         ['Le titre du chapitre', false],
                         ['La question de l\'exercice', false],
                     ]),
-                    ...$this->qcm('Un « graphique en bâtons » est :', '« المبيان بالأعمدة » هو :', [
+                    ...$this->qcm('Un "graphique en bâtons" est :', '« المبيان بالأعمدة » هو :', [
                         ['Des colonnes représentant des valeurs', true],
                         ['Une courbe continue', false],
                         ['Un diagramme circulaire', false],
                     ]),
-                    ...$this->qcm('« Déterminer » une valeur signifie :', '« تحديد » قيمة يعني :', [
+                    ...$this->qcm('"Déterminer" une valeur signifie :', '« تحديد » قيمة يعني :', [
                         ['La trouver par calcul ou par mesure', true],
                         ['La deviner au hasard', false],
-                        ["L'oublier volontairement", false],
+                        ['L\'oublier volontairement', false],
                     ]),
-                    ...$this->qcm('Comment traduit-on « La vitesse constante » en arabe ?', 'كيف تُترجم « La vitesse constante » إلى العربية؟', [
-                        ['السرعة المتوسطة', false],
-                        ['السرعة الثابتة', true],
-                        ['التسارع', false],
+                    ...$this->qcm('Comment traduit-on "La vitesse constante" en arabe ?', 'كيف تُترجم "La vitesse constante" إلى العربية؟', [
+                        ['la vitesse moyenne', false],
+                        ['la vitesse constante', true],
+                        ['l\'accélération', false],
                     ]),
                 ],
                 'PC' => [
-                    ...$this->qcm('Qu\'est-ce qu\'une « expérience » en sciences ?', 'ما هي « التجربة » في العلوم؟', [
+                    ...$this->qcm('Qu\'est-ce qu\'une "expérience" en sciences ?', 'ما هي "التجربة" في العلوم؟', [
                         ['Une observation organisée pour tester une hypothèse', true],
                         ['Une leçon à apprendre', false],
                         ['Un exercice de calcul', false],
                     ]),
-                    ...$this->qcm('En sciences, qu\'est-ce qu\'une « donnée » ?', 'في العلوم، ما هي « المعطيات » ؟', [
+                    ...$this->qcm('En sciences, qu\'est-ce qu\'une "donnée" ?', 'في العلوم، ما هي "المعطيات" ؟', [
                         ['Une information fournie pour résoudre le problème', true],
                         ['Le résultat final', false],
                         ['Le titre de l\'exercice', false],
                     ]),
-                    ...$this->qcm('Qu\'est-ce qu\'une « variable » ?', 'ما هو « المتغير » ؟', [
+                    ...$this->qcm('Qu\'est-ce qu\'une "variable" ?', 'ما هو "المتغير" ؟', [
                         ['Une grandeur qui peut changer au cours de l\'expérience', true],
                         ['Une constante numérique', false],
                         ['Un résultat fixe', false],
                     ]),
-                    ...$this->qcm('Un « graphique » est :', '« المبيان » هو :', [
+                    ...$this->qcm('Un "graphique" est :', '« المبيان » هو :', [
                         ['Une représentation visuelle des données', true],
                         ['Un tableau de calcul', false],
                         ['Un texte explicatif', false],
                     ]),
-                    ...$this->qcm('Le verbe « vérifier » signifie :', 'الفعل « vérifier » يعني :', [
-                        ["Contrôler l'exactitude de quelque chose", true],
+                    ...$this->qcm('Le verbe "vérifier" signifie :', 'الفعل "vérifier" signifie :', [
+                        ['Contrôler l\'exactitude de quelque chose', true],
                         ['Inventer une valeur', false],
                         ['Supprimer une mesure', false],
                     ]),
-                    ...$this->qcm('Que signifie le verbe « mesurer » ?', 'ماذا يعني الفعل « mesurer »؟', [
+                    ...$this->qcm('Que signifie le verbe "mesurer" ?', 'ماذا يعني الفعل "mesurer"؟', [
                         ['Déterminer une valeur (longueur, masse, temps) avec un instrument', true],
                         ['Deviner approximativement', false],
                         ['Dessiner un graphique', false],
                     ]),
-                    ...$this->qcm('Que signifie « convertir » une unité ?', 'ماذا يعني « تحويل » وحدة ؟', [
+                    ...$this->qcm('Que signifie "convertir" une unité ?', 'ماذا يعني "تحويل" وحدة ؟', [
                         ['Changer une valeur dans une autre unité de mesure', true],
                         ['Effacer le résultat', false],
                         ['Additionner les unités', false],
                     ]),
-                    ...$this->qcm('Qu\'est-ce qu\'une « courbe » ?', 'ما هو « المنحنى » ؟', [
+                    ...$this->qcm('Qu\'est-ce qu\'une "courbe" ?', 'ما هو "المنحنى" ؟', [
                         ['La représentation continue d\'une évolution', true],
                         ['Un tableau de nombres', false],
                         ['Une figure géométrique fermée', false],
@@ -199,59 +198,59 @@ class DatabaseSeeder extends Seeder
                         ['La règle graduée', false],
                         ['La balance', false],
                     ]),
-                    ...$this->qcm('« Relever une information » signifie :', '« استخراج معلومة » يعني :', [
+                    ...$this->qcm('« Relever une information » signifie :', '« استخراج معلومة » تعني :', [
                         ['Prélever une donnée dans le document', true],
                         ['La cacher dans le texte', false],
-                        ["L'oublier après lecture", false],
+                        ['L\'oublier après lecture', false],
                     ]),
                 ],
                 'SVT' => [
-                    ...$this->qcm('Que signifie le verbe « déduire » dans un exercice de SVT ?', 'ماذا يعني الفعل « déduire » في تمرين علوم الحياة والأرض؟', [
+                    ...$this->qcm('Que signifie le verbe "déduire" dans un exercice de SVT ?', 'ماذا يعني الفعل "déduire" في تمرين علوم الحياة والأرض؟', [
                         ['Tirer une conclusion logique à partir de données', true],
                         ['Calculer une différence', false],
                         ['Faire un résumé du texte', false],
                     ]),
-                    ...$this->qcm('Dans la consigne « Justifiez votre réponse », que doit faire l\'élève ?', 'في التعليمات « Justifiez votre réponse »، ماذا يجب أن يفعل التلميذ؟', [
+                    ...$this->qcm('Dans la consigne "Justifiez votre réponse", que doit faire l\'élève ?', 'في التعليمات "Justifiez votre réponse"، ماذا يجب أن يفعل التلميذ؟', [
                         ['Donner son résultat sans explication', false],
                         ['Expliquer avec des arguments le pourquoi de la réponse', true],
                         ['Refaire le calcul au brouillon', false],
                     ]),
                     ...$this->qcm('Analyser un document, c\'est :', 'تحليل وثيقة يعني :', [
                         ['La recopier entièrement', false],
-                        ["L'étudier en détail pour en extraire les informations", true],
+                        ['L\'étudier en détail pour en extraire les informations', true],
                         ['La mémoriser sans réfléchir', false],
                     ]),
-                    ...$this->qcm('Qu\'est-ce qu\'une « hypothèse » ?', 'ما هي « الفرضية » ؟', [
+                    ...$this->qcm('Qu\'est-ce qu\'une "hypothèse" ?', 'ما هي "الفرضية" ؟', [
                         ['Un résultat certain', false],
                         ['Une proposition à vérifier par l\'expérience', true],
                         ['Une conclusion définitive', false],
                     ]),
-                    ...$this->qcm('La « conclusion » d\'une expérience est :', '« الاستنتاج » من تجربة هو :', [
+                    ...$this->qcm('La "conclusion" d\'une expérience est :', '« الاستنتاج » من تجربة هو :', [
                         ['Ce qu\'on affirme à partir des résultats', true],
                         ['La question posée au début', false],
                         ['Le matériel utilisé', false],
                     ]),
-                    ...$this->qcm('Qu\'est-ce qu\'une « consigne » ?', 'ما هي « التعليمات » ؟', [
-                        ["L'instruction qu'il faut suivre", true],
+                    ...$this->qcm('Qu\'est-ce qu\'une "consigne" ?', 'ما هي "التعليمات" ؟', [
+                        ['L\'instruction qu\'il faut suivre', true],
                         ['Le résultat obtenu', false],
-                        ["La note de l'élève", false],
+                        ['La note de l\'élève', false],
                     ]),
                     ...$this->qcm('« Illustrer » une idée, c\'est :', '« توضيح » فكرة يعني :', [
                         ['Donner un exemple concret', true],
                         ['Effacer l\'idée', false],
                         ['La recopier sans la comprendre', false],
                     ]),
-                    ...$this->qcm('« Relever une information » signifie :', '« استخراج معلومة » يعني :', [
+                    ...$this->qcm('« Relever une information » signifie :', '« استخراج معلومة » تعني :', [
                         ['Prélever une donnée dans le document', true],
                         ['La cacher dans le texte', false],
-                        ["L'oublier après lecture", false],
+                        ['L\'oublier après lecture', false],
                     ]),
-                    ...$this->qcm('« Interpréter un résultat » signifie :', '« تفسير نتيجة » يعني :', [
+                    ...$this->qcm('« Interpréter un résultat » signifie :', '« تفسير نتيجة » تعني :', [
                         ['Donner du sens aux résultats obtenus', true],
                         ['Le recopier sans réfléchir', false],
-                        ["L'effacer de la copie", false],
+                        ['L\'effacer de la copie', false],
                     ]),
-                    ...$this->qcm('Que signifie « observer » en sciences ?', 'ماذا يعني « الملاحظة » في العلوم؟', [
+                    ...$this->qcm('Que signifie "observer" en sciences ?', 'ماذا يعني "الملاحظة" في العلوم؟', [
                         ['Regarder attentivement pour décrire un phénomène', true],
                         ['Deviner sans regarder', false],
                         ['Réciter le cours', false],
@@ -260,17 +259,17 @@ class DatabaseSeeder extends Seeder
             ],
             'TCS' => [
                 'MATH' => [
-                    ...$this->qcm('Que signifie « démontrer » en mathématiques ?', 'ماذا يعني « البرهان » في الرياضيات؟', [
+                    ...$this->qcm('Que signifie "démontrer" en mathématiques ?', 'ماذا يعني "البرهان" في الرياضيات؟', [
                         ['Prouver par un raisonnement logique', true],
                         ['Dessiner une figure', false],
                         ['Recopier la leçon', false],
                     ]),
-                    ...$this->qcm('« Simplifier » une fraction signifie :', '« تبسيط » كسر يعني :', [
+                    ...$this->qcm('"Simplifier" une fraction signifie :', '« تبسيط » كسر يعني :', [
                         ['Écrire la fraction avec des nombres plus petits sans changer sa valeur', true],
                         ['L\'additionner à une autre', false],
                         ['La multiplier par deux', false],
                     ]),
-                    ...$this->qcm('Un « repère orthonormé » sert à :', '« معلم متعامد ومتجانس » يستعمل من أجل :', [
+                    ...$this->qcm('Un "repère orthonormé" sert à :', '« معلم متعامد ومتجانس » يستعمل من أجل :', [
                         ['Placer et lire des points sur un plan', true],
                         ['Mesurer un angle uniquement', false],
                         ['Tracer un cercle', false],
@@ -278,17 +277,17 @@ class DatabaseSeeder extends Seeder
                     ...$this->vf('Un triangle est toujours isocèle lorsque ses trois côtés sont égaux.', 'المثلث يكون دائماً متساوي الساقين عندما تكون أضلاعه الثلاثة متساوية.', false),
                 ],
                 'PC' => [
-                    ...$this->qcm('Qu\'est-ce qu\'un « corps pur » ?', 'ما هو « الجسم النقي » ؟', [
+                    ...$this->qcm('Qu\'est-ce qu\'un "corps pur" ?', 'ما هو "الجسم النقي" ؟', [
                         ['Une substance formée d\'une seule espèce chimique', true],
                         ['Un mélange de plusieurs espèces', false],
                         ['Un liquide coloré', false],
                     ]),
-                    ...$this->qcm('Une « réaction chimique » est :', '« التفاعل الكيميائي » هو :', [
+                    ...$this->qcm('Une "réaction chimique" est :', '« التفاعل الكيميائي » هو :', [
                         ['Une transformation où des espèces disparaissent et d\'autres apparaissent', true],
                         ['Un simple changement de forme', false],
                         ['Une dissolution sans changement', false],
                     ]),
-                    ...$this->qcm('La « masse volumique » est :', '« الكتلة الحجمية » هي :', [
+                    ...$this->qcm('La "masse volumique" est :', '« الكتلة الحجمية » هي :', [
                         ['Le rapport de la masse sur le volume', true],
                         ['Le rapport du volume sur la masse', false],
                         ['La somme de la masse et du volume', false],
@@ -296,17 +295,17 @@ class DatabaseSeeder extends Seeder
                     ...$this->vf('Lors d\'une dissolution, le solide disparaît car il est détruit chimiquement.', 'أثناء الذوبان، يختفي الجسم الصلب لأنه يتحول كيميائياً.', false),
                 ],
                 'SVT' => [
-                    ...$this->qcm('Qu\'est-ce que la « respiration » ?', 'ما هو « التنفس » ؟', [
+                    ...$this->qcm('Qu\'est-ce que la "respiration" ?', 'ما هو "التنفس" ؟', [
                         ['Un échange de gaz entre l\'organisme et le milieu', true],
                         ['La seule circulation du sang', false],
                         ['La digestion des aliments', false],
                     ]),
-                    ...$this->qcm('La « cellule » est :', '« الخلية » هي :', [
+                    ...$this->qcm('La "cellule" est :', 'ما هي "الخلية" ؟', [
                         ['L\'unité de base du vivant', true],
                         ['Un organe du corps', false],
                         ['Un tissu musculaire', false],
                     ]),
-                    ...$this->qcm('La « photosynthèse » a lieu dans :', 'تتم « التركيب الضوئي » في :', [
+                    ...$this->qcm('La "photosynthèse" a lieu dans :', 'تتم "التركيب الضوئي" في :', [
                         ['Les cellules chlorophylliennes des végétaux', true],
                         ['Les cellules nerveuses', false],
                         ['Les globules rouges', false],
@@ -333,8 +332,8 @@ class DatabaseSeeder extends Seeder
                         'subject_id' => $subject->id,
                     ],
                     [
-                        'title_fr' => "Test de positionnement — {$gradeLevel->name_fr} — {$subject->name_fr}",
-                        'title_ar' => "اختبار تحديد المستوى — {$gradeLevel->name_ar} — {$subject->name_ar}",
+                        'title_fr' => "Test de positionnement - {$gradeLevel->name_fr} - {$subject->name_fr}",
+                        'title_ar' => "اختبار تحديد المستوى - {$gradeLevel->name_ar} - {$subject->name_ar}",
                         'is_published' => true,
                     ]
                 );
@@ -344,7 +343,6 @@ class DatabaseSeeder extends Seeder
                 }
 
                 foreach ($questions as $index => $questionData) {
-                    /** @var AssessmentQuestion $question */
                     $question = $assessment->questions()->create([
                         'question_type' => $questionData['question_type'],
                         'prompt_fr' => $questionData['prompt_fr'],
@@ -366,39 +364,6 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /**
-     * QCM question descriptor.
-     *
-     * @return array<int, array{question_type: string, prompt_fr: string, prompt_ar: string, options: array<int, array{0: string, 1: bool}>}>
-     */
-    private function qcm(string $promptFr, string $promptAr, array $options): array
-    {
-        return [[
-            'question_type' => 'single_choice',
-            'prompt_fr' => $promptFr,
-            'prompt_ar' => $promptAr,
-            'options' => $options,
-        ]];
-    }
-
-    /**
-     * True/false question descriptor.
-     *
-     * @return array<int, array{question_type: string, prompt_fr: string, prompt_ar: string, options: array<int, array{0: string, 1: bool}>}>
-     */
-    private function vf(string $promptFr, string $promptAr, bool $isTrue): array
-    {
-        return [[
-            'question_type' => 'true_false',
-            'prompt_fr' => $promptFr,
-            'prompt_ar' => $promptAr,
-            'options' => [
-                ['Vrai', $isTrue],
-                ['Faux', ! $isTrue],
-            ],
-        ]];
-    }
-
     private function seedDemoProgram(): void
     {
         $gradeLevel = GradeLevel::where('code', '1AC')->first();
@@ -408,7 +373,6 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        /** @var Program $program */
         $program = Program::firstOrCreate(
             ['code' => 'MATH-1AC-2026'],
             [
@@ -427,7 +391,6 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        /** @var ProgramWeek $week */
         $week = $program->weeks()->create([
             'week_number' => 1,
             'title_fr' => 'Les verbes des consignes',
@@ -437,7 +400,6 @@ class DatabaseSeeder extends Seeder
             'status' => 'published',
         ]);
 
-        /** @var Lesson $lesson */
         $lesson = $week->lessons()->create([
             'lesson_number' => 1,
             'title_fr' => 'Calculer et mesurer',
@@ -453,8 +415,8 @@ class DatabaseSeeder extends Seeder
                 'arabic_explanation' => 'إنجاز العمليات الحسابية المطلوبة للحصول على نتيجة.',
                 'example_sentence_fr' => 'Calculez le périmètre du rectangle.',
                 'example_sentence_ar' => 'احسب محيط المستطيل.',
-                'exercise_context_fr' => 'Dans un exercice, « calculer » demande d\'effectuer une opération précise.',
-                'exercise_context_ar' => 'في تمرين، « احسب » يطلب إنجاز عملية حسابية محددة.',
+                'exercise_context_fr' => 'Dans un exercice, "calculer" demande d\'effectuer une opération précise.',
+                'exercise_context_ar' => 'في تمرين، "احسب" يطلب إنجاز عملية حسابية محددة.',
             ],
             [
                 'french_text' => 'mesurer',
@@ -468,7 +430,6 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($wordItems as $index => $itemData) {
-            /** @var LearningItem $item */
             $item = LearningItem::create([
                 ...$itemData,
                 'item_type' => 'word',
@@ -498,7 +459,6 @@ class DatabaseSeeder extends Seeder
             'is_required' => true,
         ]);
 
-        /** @var Assessment $quiz */
         $quiz = Assessment::create([
             'lesson_id' => $lesson->id,
             'assessment_type' => AssessmentType::LessonQuiz->value,
@@ -509,8 +469,8 @@ class DatabaseSeeder extends Seeder
 
         $question1 = $quiz->questions()->create([
             'question_type' => 'single_choice',
-            'prompt_fr' => 'Que demande-t-on avec le verbe « calculer » ?',
-            'prompt_ar' => 'ماذا يُطلب منك بالفعل « calculer » ؟',
+            'prompt_fr' => 'Que demande-t-on avec le verbe "calculer" ?',
+            'prompt_ar' => 'ماذا يطلب منك بالفعل "calculer" ؟',
             'points' => 1,
             'display_order' => 1,
         ]);
@@ -540,5 +500,39 @@ class DatabaseSeeder extends Seeder
                 'display_order' => $order + 1,
             ]);
         }
+    }
+
+    private function qcm(string $promptFr, string $promptAr, array $options): array
+    {
+        return [[
+            'question_type' => 'single_choice',
+            'prompt_fr' => $promptFr,
+            'prompt_ar' => $promptAr,
+            'options' => $options,
+        ]];
+    }
+
+    private function vf(string $promptFr, string $promptAr, bool $isTrue): array
+    {
+        return [[
+            'question_type' => 'true_false',
+            'prompt_fr' => $promptFr,
+            'prompt_ar' => $promptAr,
+            'options' => [
+                ['Vrai', $isTrue],
+                ['Faux', !$isTrue],
+            ],
+        ]];
+    }
+
+    private function seedInvitationTemplates(): void
+    {
+        InvitationTemplate::firstOrCreate(
+            ['name' => "Invitation d'inscription (Défaut)"],
+            [
+                'subject' => 'Votre invitation FrancoScience - Activez votre compte',
+                'body' => "Bonjour {prenom},\n\nUn conseiller pédagogique FrancoScience vous a invité à créer votre espace parent.\n\nCliquez sur le lien ci-dessous pour définir votre mot de passe et accéder à votre tableau de bord :\n{lien}\n\nCe lien expire dans 7 jours.\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet email.\n\nL'équipe FrancoScience",
+            ],
+        );
     }
 }

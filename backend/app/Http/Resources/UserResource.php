@@ -21,6 +21,12 @@ class UserResource extends JsonResource
             'phone' => $this->phone,
             'status' => $this->status,
             'roles' => RoleResource::collection($this->whenLoaded('roles')),
+            'parent_profile' => $this->whenLoaded('parentProfile', function () {
+                return [
+                    'id' => $this->parentProfile->id,
+                    'status' => $this->parentProfile->status->value ?? null,
+                ];
+            }),
             'created_at' => $this->created_at,
         ];
     }

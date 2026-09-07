@@ -229,6 +229,18 @@ const fr = {
   err_student_name: "Prénom de l'élève requis.",
   err_generic: "Une erreur est survenue.",
 
+  // Activation
+  activate_invalid_token: "Lien d'activation invalide ou expiré.",
+  activate_invalid_title: "Lien invalide",
+  activate_invalid_desc: "Ce lien d'activation est invalide ou a expiré. Veuillez demander une nouvelle invitation.",
+  activate_title: "Activer mon compte",
+  activate_desc: "Définissez votre mot de passe pour accéder à votre espace parent.",
+  password_min: "8 caractères minimum.",
+  confirm_password: "Confirmer le mot de passe",
+  activating: "Activation en cours…",
+  activate_submit: "Activer",
+  activate_back_to_login: "Déjà un compte ? ",
+
   // Levels
   lvl_1: "Débutant",
   lvl_2: "Intermédiaire",
@@ -457,6 +469,18 @@ const ar: FrDict = {
   err_password_mismatch: "كلمتا المرور غير متطابقتين.",
   err_student_name: "الاسم الأول للتلميذ مطلوب.",
   err_generic: "حدث خطأ.",
+
+  // Activation
+  activate_invalid_token: "رابط التفعيل غير صالح أو منتهي الصلاحية.",
+  activate_invalid_title: "رابط غير صالح",
+  activate_invalid_desc: "رابط التفعيل هذا غير صالح أو منتهي الصلاحية. يرجى طلب دعوة جديدة.",
+  activate_title: "تفعيل الحساب",
+  activate_desc: "اضبط كلمة المرور الخاصة بك للوصول إلى مساحة ولي الأمر.",
+  password_min: "8 أحرف على الأقل.",
+  confirm_password: "تأكيد كلمة المرور",
+  activating: "جاري التفعيل…",
+  activate_submit: "تفعيل",
+  activate_back_to_login: "لديك حساب بالفعل؟ ",
 
   // Levels
   lvl_1: "مبتدئ",
