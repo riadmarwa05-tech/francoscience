@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import "./admin.css";
 import { authApi } from "@/lib/services";
-import { getAuthToken } from "@/lib/auth";
+import { getAuthToken, getStoredUser, isAdminUser } from "@/lib/auth";
 import { destroySession, useSessionUser } from "@/lib/session";
 import { useI18n, type TKey } from "@/lib/i18n";
 import { ConfirmProvider } from "@/app/components/ConfirmModal";
 
-type SectionKey = "contenu" | "utilisateurs" | "offres";
+type SectionKey = "contenu" | "utilisateurs";
 
 interface NavItem {
   href: string;
@@ -52,7 +52,7 @@ const SECTIONS: Section[] = [
     labelKey: "admin_utilisateurs",
     subtitleKey: "admin_sub_utilisateurs",
     mainIcon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z",
-    matchPrefixes: ["/admin/utilisateurs", "/admin/prospects", "/admin/invitations", "/admin/deroulement", "/admin/resultats"],
+    matchPrefixes: ["/admin/utilisateurs", "/admin/prospects", "/admin/invitations", "/admin/resultats"],
     items: [
       {
         href: "/admin/prospects",
@@ -63,30 +63,6 @@ const SECTIONS: Section[] = [
         href: "/admin/invitations",
         labelKey: "admin_nav_invitations",
         icon: "M3 19v-8.93a2 2 0 01.89-1.664l7-4.666a2 2 0 012.22 0l7 4.666A2 2 0 0121 10.07V19M3 19a2 2 0 002 2h14a2 2 0 002-2M3 19l6.75-4.5M21 19l-6.75-4.5M3 10l6.75 4.5M21 10l-6.75 4.5M10 12l2.25 1.5M14 12l-2.25 1.5",
-      },
-      {
-        href: "/admin/offres",
-        labelKey: "admin_nav_abonnements",
-        icon: "M3 10h18M7 15h3m-5 4h12a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
-      },
-      {
-        href: "/admin/deroulement",
-        labelKey: "admin_nav_deroulement",
-        icon: "M13 10V3L4 14h7v7l9-11h-7z",
-      },
-    ],
-  },
-  {
-    key: "offres",
-    labelKey: "admin_offres",
-    subtitleKey: "admin_sub_offres",
-    mainIcon: "M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z",
-    matchPrefixes: ["/admin/offres"],
-    items: [
-      {
-        href: "/admin/offres",
-        labelKey: "admin_nav_plans",
-        icon: "M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z",
       },
     ],
   },
@@ -108,7 +84,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
-    if (!getAuthToken()) {
+    const user = getStoredUser();
+    if (!getAuthToken() || !user || !isAdminUser(user)) {
       router.replace("/auth/login");
     }
   }, [router]);
@@ -135,7 +112,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="admin-layout">
       <header className="admin-header">
         <div className="admin-header-main">
-          <Link href={activeSection.key === "contenu" ? "/admin/contenu" : activeSection.key === "utilisateurs" ? "/admin/utilisateurs" : "/admin/offres"} className="admin-brand-block">
+          <Link href={activeSection.key === "contenu" ? "/admin/contenu" : "/admin/utilisateurs"} className="admin-brand-block">
             <span className="admin-brand">FrancoScience</span>
             <span className="admin-brand-subtitle">{t(activeSection.subtitleKey)}</span>
           </Link>

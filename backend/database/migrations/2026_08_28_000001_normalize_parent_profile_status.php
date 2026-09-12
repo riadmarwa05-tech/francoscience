@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ParentProfileStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -12,10 +11,10 @@ return new class extends Migration
     {
         DB::table('parent_profiles')
             ->where('status', 'pending')
-            ->update(['status' => ParentProfileStatus::PendingActivation->value]);
+            ->update(['status' => 'to_contact']);
 
         Schema::table('parent_profiles', function (Blueprint $table): void {
-            $table->string('status')->default(ParentProfileStatus::PendingActivation->value)->change();
+            $table->string('status')->default('to_contact')->change();
         });
     }
 

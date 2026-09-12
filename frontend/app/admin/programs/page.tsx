@@ -105,6 +105,7 @@ function LearningItemsTab({
   lesson: Lesson;
   onReload: () => void;
 }) {
+  const { confirm } = useConfirm();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<LearningItem | null>(null);
   const [saving, setSaving] = useState(false);
@@ -418,6 +419,7 @@ function QuizTab({
   lesson: Lesson;
   onReload: () => void;
 }) {
+  const { confirm } = useConfirm();
   const [showQuizForm, setShowQuizForm] = useState(false);
   const [quizTitle, setQuizTitle] = useState("");
   const [savingQuiz, setSavingQuiz] = useState(false);
@@ -476,6 +478,12 @@ function QuizTab({
     setActiveQuizId(quizId);
     setQuestion(emptyQuestion);
     setShowQuestionForm(true);
+    // Scroll to the question form after state update
+    setTimeout(() => {
+      document
+        .getElementById(`question-form-${quizId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
   };
 
   const setQuestionField = (patch: Partial<typeof question>) =>
@@ -543,11 +551,11 @@ function QuizTab({
     }
   };
 
-  const deleteQuestion = async (q: QuizQuestion) => {
+  const deleteQuestion = async (quiz: LessonQuiz, q: QuizQuestion) => {
     const ok = await confirm(`Supprimer la question « ${q.prompt_fr.slice(0, 60)}… » ?`);
     if (!ok) return;
     try {
-      await quizApi.destroyQuestion(q.id);
+      await quizApi.destroyQuestion(quiz.id, q.id);
       onReload();
     } catch (err) {
       const ex = err as { message?: string };
@@ -574,7 +582,7 @@ function QuizTab({
 
       {showQuizForm && (
         <form onSubmit={addQuiz} className="admin-card p-5 border-2 border-primary/30 flex flex-wrap gap-3 items-end">
-          <div className="flex-1 min-w-[200px]">
+          <div className="flex-1 min-w-50">
             <label className={labelClass}>Titre du quiz *</label>
             <input
               type="text"
@@ -635,7 +643,7 @@ function QuizTab({
                     {q.prompt_ar && <p className="text-sm text-slate-500" dir="rtl">{q.prompt_ar}</p>}
                   </div>
                   <button
-                    onClick={() => deleteQuestion(q)}
+                    onClick={() => deleteQuestion(quiz, q)}
                     className="text-red-500 hover:bg-red-50 rounded-lg p-1.5 transition shrink-0"
                     title="Supprimer la question"
                   >
@@ -667,7 +675,7 @@ function QuizTab({
           </div>
 
           {activeQuizId === quiz.id && showQuestionForm && (
-            <form onSubmit={addQuestion} className="mt-4 p-4 bg-white border border-primary/30 rounded-xl space-y-3">
+            <form id={`question-form-${quiz.id}`} onSubmit={addQuestion} className="mt-4 p-4 bg-white border border-primary/30 rounded-xl space-y-3">
               <h5 className="font-semibold text-slate-900 text-sm">Nouvelle question</h5>
 
               <div className="flex gap-3">
@@ -821,6 +829,7 @@ export default function AdminProgramsPage() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const [activeLevelId, setActiveLevelId] = useState<number | null>(null);
   const [activeSubjectId, setActiveSubjectId] = useState<number | null>(null);
@@ -909,25 +918,9 @@ export default function AdminProgramsPage() {
     let found = programs.find(
       (p) => p.grade_level_id === activeLevelId && p.subject_id === subject.id,
     );
-    if (!found) {
-      try {
-        const created = await programApi.create({
-          grade_level_id: activeLevelId,
-          subject_id: subject.id,
-          code: `${activeLevel.code}-${subject.code}`.toUpperCase(),
-          name_fr: `Programme ${subject.name_fr} — ${activeLevel.code}`,
-          name_ar: `برنامج ${subject.name_ar} — ${activeLevel.code}`,
-          duration_weeks: 5,
-        });
-        found = created;
-        setPrograms((prev) => [...prev, created]);
-      } catch (err) {
-        const e = err as { message?: string };
-        setError(e.message ?? "Impossible de créer le programme.");
-        return;
-      }
+    if (found) {
+      await loadProgram(found.id);
     }
-    await loadProgram(found.id);
   };
 
   const refreshProgram = async () => {
@@ -961,11 +954,35 @@ export default function AdminProgramsPage() {
 
   const addSubject = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeLevelId || !activeLevel) return;
     setSaving(true);
     setError(null);
     try {
-      const res = await catalogApi.createSubject(subjectForm);
-      setSubjects((prev) => [...prev, res]);
+      let subjectToUse = subjects.find(s => s.code.toUpperCase() === subjectForm.code.toUpperCase());
+      
+      if (!subjectToUse) {
+        subjectToUse = await catalogApi.createSubject(subjectForm);
+        setSubjects((prev) => [...prev, subjectToUse as Subject]);
+      }
+
+      if (subjectToUse) {
+        const existingProgram = programs.find(
+          (p) => p.grade_level_id === activeLevelId && p.subject_id === subjectToUse!.id
+        );
+
+        if (!existingProgram) {
+          const createdProgram = await programApi.create({
+            grade_level_id: activeLevelId,
+            subject_id: subjectToUse.id,
+            code: `${activeLevel.code}-${subjectToUse.code}`.toUpperCase(),
+            name_fr: `Programme ${subjectToUse.name_fr} — ${activeLevel.code}`,
+            name_ar: `برنامج ${subjectToUse.name_ar} — ${activeLevel.code}`,
+            duration_weeks: 5,
+          });
+          setPrograms((prev) => [...prev, createdProgram]);
+        }
+      }
+
       setSubjectForm(EMPTY_SUBJECT_FORM);
       setShowSubjectForm(false);
     } catch (err) {
@@ -1053,6 +1070,49 @@ export default function AdminProgramsPage() {
     }
   };
 
+  const deleteLevel = async (level: GradeLevel) => {
+    const ok = await confirm(`Supprimer le niveau « ${level.code} · ${level.name_fr} » ? Tous ses programmes et cours seront également supprimés.`);
+    if (!ok) return;
+    try {
+      await catalogApi.destroyGradeLevel(level.id);
+      setLevels((prev) => prev.filter((l) => l.id !== level.id));
+      if (activeLevelId === level.id) goToLevels();
+    } catch (err) {
+      const e = err as { message?: string };
+      setError(e.message ?? "Erreur lors de la suppression du niveau.");
+    }
+  };
+
+  const deleteSubject = async (subject: Subject) => {
+    if (!activeLevelId || !activeLevel) return;
+    const programForLevel = programs.find(
+      (p) => p.grade_level_id === activeLevelId && p.subject_id === subject.id,
+    );
+
+    if (!programForLevel) {
+      setError(`Aucun programme n'existe encore pour « ${subject.name_fr} » dans le niveau ${activeLevel.code}.`);
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
+
+    const ok = await confirm(`Supprimer la matière « ${subject.name_fr} » pour le niveau ${activeLevel.code} ? Le programme et tous ses cours seront supprimés. Les autres niveaux ne sont pas affectés.`);
+    if (!ok) return;
+    try {
+      await programApi.destroy(programForLevel.id);
+      setPrograms((prev) => prev.filter((p) => p.id !== programForLevel.id));
+      if (activeSubjectId === subject.id) {
+        setActiveSubjectId(null);
+        setProgram(null);
+      }
+      setSuccess(`La matière « ${subject.name_fr} » a été retirée du niveau ${activeLevel.code}.`);
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err) {
+      const e = err as { message?: string };
+      setError(e.message ?? "Erreur lors de la suppression de la matière pour ce niveau.");
+      setTimeout(() => setError(null), 3000);
+    }
+  };
+
   const weeksCount = program?.weeks?.length ?? 0;
   const coursesCount = program?.weeks?.reduce((sum, w) => sum + w.lessons.length, 0) ?? 0;
 
@@ -1067,6 +1127,7 @@ export default function AdminProgramsPage() {
   return (
     <div>
       {error && <div className="admin-alert mb-6">{error}</div>}
+      {success && <div className="admin-alert mb-6" style={{ backgroundColor: "#d1fae5", borderColor: "#a7f3d0", color: "#065f46" }}>{success}</div>}
 
       {/* ── STEP 1 : choose level ── */}
       {!activeLevel && (
@@ -1117,11 +1178,25 @@ export default function AdminProgramsPage() {
 
           <div className="admin-step-grid">
             {levels.map((level) => (
-              <button key={level.id} className="admin-step-card" onClick={() => handleSelectLevel(level)}>
+              <div key={level.id} className="admin-step-card" onClick={() => handleSelectLevel(level)} role="button" tabIndex={0}>
                 <span className="admin-step-card-code">{level.code}</span>
                 <span className="admin-step-card-title">{level.name_fr}</span>
-                <span className="admin-step-card-meta" dir="rtl">{level.name_ar}</span>
-              </button>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="admin-step-card-meta" dir="rtl">{level.name_ar}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteLevel(level);
+                    }}
+                    className="text-red-500 hover:bg-red-50 rounded-lg p-1.5 transition shrink-0"
+                    title={`Supprimer le niveau ${level.code}`}
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
             ))}
             {levels.length === 0 && (
               <p className="text-sm text-slate-400 text-center py-8">Aucun niveau. Ajoutez-en un.</p>
@@ -1184,20 +1259,35 @@ export default function AdminProgramsPage() {
           )}
 
           <div className="admin-step-grid">
-            {subjects.map((subject) => {
-              const hasProgram = levelPrograms.some((p) => p.subject_id === subject.id);
+            {subjects
+              .filter((subject) => levelPrograms.some((p) => p.subject_id === subject.id))
+              .map((subject) => {
               return (
-                <button key={subject.id} className="admin-step-card" onClick={() => handleSelectSubject(subject)}>
+                <div key={subject.id} className="admin-step-card" onClick={() => handleSelectSubject(subject)} role="button" tabIndex={0}>
                   <span className="admin-step-card-code">{subject.code}</span>
                   <span className="admin-step-card-title">{subject.name_fr}</span>
                   <span className="admin-step-card-meta" dir="rtl">{subject.name_ar}</span>
-                  <span className={`admin-badge mt-2 ${hasProgram ? "success" : "warning"}`}>
-                    {hasProgram ? "Programme prêt" : "Créer le programme"}
-                  </span>
-                </button>
+                  <div className="flex items-center justify-between gap-2 mt-2">
+                    <span className="admin-badge success">
+                      Programme prêt
+                    </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteSubject(subject);
+                      }}
+                      className="text-red-500 hover:bg-red-50 rounded-lg p-1.5 transition shrink-0"
+                      title={`Retirer la matière ${subject.name_fr} du niveau ${activeLevel.code}`}
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
               );
             })}
-            {subjects.length === 0 && (
+            {subjects.filter((subject) => levelPrograms.some((p) => p.subject_id === subject.id)).length === 0 && (
               <p className="text-sm text-slate-400 text-center py-8">Aucune matière. Ajoutez-en une.</p>
             )}
           </div>
@@ -1461,19 +1551,6 @@ export default function AdminProgramsPage() {
               </div>
             </div>
 
-            <div className="grid lg:grid-cols-2 gap-6">
-              <div>
-                <h3 className="admin-card-title">Éléments d'apprentissage</h3>
-                <p className="text-sm text-slate-400 mb-4">
-                  </p>
-              </div>
-              <div>
-                <h3 className="admin-card-title">Quiz du cours</h3>
-                <p className="text-sm text-slate-400 mb-4">
-                  Vérifiez la compréhension avec un quiz (QCM ou Vrai/Faux).
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6 items-start">

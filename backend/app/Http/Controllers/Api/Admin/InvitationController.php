@@ -61,12 +61,12 @@ class InvitationController extends Controller
             $parent = DB::transaction(function () use ($data, $request): ParentProfile {
                 // Find user by email or phone, or create new
                 $userQuery = User::query();
-                if (!empty($data['email'])) {
+                if (! empty($data['email'])) {
                     $userQuery->where('email', $data['email']);
-                } elseif (!empty($data['phone'])) {
+                } elseif (! empty($data['phone'])) {
                     $userQuery->where('phone', $data['phone']);
                 }
-                
+
                 $user = $userQuery->first();
 
                 if ($user) {
@@ -89,7 +89,7 @@ class InvitationController extends Controller
                 }
 
                 $parent = $user->parentProfile;
-                if (!$parent) {
+                if (! $parent) {
                     $parent = ParentProfile::create([
                         'user_id' => $user->id,
                         'preferred_contact_channel' => $data['email'] !== null ? 'email' : 'phone',
@@ -99,14 +99,7 @@ class InvitationController extends Controller
                 return $parent;
             });
 
-            // Determine channel
-            $deliveryChannel = $data['delivery_channel'] ?? 'email';
-            $channels = [$deliveryChannel];
-
-            // Fallback: if no email and channel is email, try whatsapp
-            if ($deliveryChannel === 'email' && empty($data['email'])) {
-                $channels = ['whatsapp'];
-            }
+            $channels = ['email'];
 
             $link = $this->invitationService->sendInvitation(
                 $parent,
@@ -115,6 +108,13 @@ class InvitationController extends Controller
                 $data['custom_subject'] ?? null,
                 $data['custom_body'] ?? null,
             );
+
+            if ($link === null) {
+                return response()->json([
+                    'message' => 'L\'invitation a été créée mais l\'envoi de l\'email a échoué. Vérifiez la configuration Resend.',
+                    'link' => null,
+                ], 422);
+            }
 
             return response()->json([
                 'message' => 'Invitation créée et envoyée avec succès.',

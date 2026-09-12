@@ -53,11 +53,6 @@ class StudentProfile extends Model
         return $this->hasMany(AssessmentAttempt::class);
     }
 
-    public function enrollments(): HasMany
-    {
-        return $this->hasMany(StudentProgramEnrollment::class, 'student_profile_id');
-    }
-
     public function isActive(): bool
     {
         return $this->status === StudentProfileStatus::Active;

@@ -16,16 +16,12 @@ class ParentProfile extends Model
         'user_id',
         'preferred_contact_channel',
         'consent_at',
-        'called_at',
-        'call_notes',
-        'call_duration_minutes',
         'invited_at',
         'status',
     ];
 
     protected $casts = [
         'consent_at' => 'datetime',
-        'called_at' => 'datetime',
         'invited_at' => 'datetime',
         'status' => ParentProfileStatus::class,
     ];
@@ -40,14 +36,14 @@ class ParentProfile extends Model
         return $this->hasMany(StudentProfile::class);
     }
 
-    public function subscriptions(): HasMany
-    {
-        return $this->hasMany(Subscription::class);
-    }
-
     public function accountInvitations(): HasManyThrough
     {
         return $this->hasManyThrough(AccountInvitation::class, User::class, 'id', 'user_id', 'user_id', 'id');
+    }
+
+    public function calls(): HasMany
+    {
+        return $this->hasMany(ProspectCall::class);
     }
 
     public function getParentNameAttribute(): string

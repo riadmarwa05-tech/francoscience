@@ -3,9 +3,9 @@
 namespace App\Features\PlacementTest\Admin\Controllers;
 
 use App\Enums\AssessmentType;
-use App\Features\PlacementTest\Models\PlacementTest;
 use App\Features\PlacementTest\Admin\Requests\StorePlacementTestRequest;
-use App\Features\PlacementTest\Resources\PlacementTestResource;
+use App\Features\PlacementTest\Admin\Requests\UpdatePlacementTestRequest;
+use App\Features\PlacementTest\Models\PlacementTest;
 use App\Http\Controllers\Controller;
 use App\Models\GradeLevel;
 use App\Models\Subject;
@@ -77,6 +77,16 @@ class PlacementTestController extends Controller
             'test' => $test->load(['gradeLevel', 'subject']),
             'message' => 'Test de positionnement créé avec succès.',
         ], 201);
+    }
+
+    public function update(UpdatePlacementTestRequest $request, PlacementTest $placementTest): JsonResponse
+    {
+        $placementTest->update($request->validated());
+
+        return response()->json([
+            'test' => $placementTest->fresh()->load(['gradeLevel', 'subject']),
+            'message' => 'Test de positionnement mis à jour avec succès.',
+        ]);
     }
 
     /**

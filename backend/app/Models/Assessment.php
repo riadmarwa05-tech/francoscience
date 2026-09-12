@@ -19,6 +19,7 @@ class Assessment extends Model
         'title_fr',
         'is_published',
         'pass_score_percent',
+        'questions_per_attempt',
     ];
 
     protected $casts = [

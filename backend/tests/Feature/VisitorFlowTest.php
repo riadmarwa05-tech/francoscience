@@ -10,8 +10,6 @@ use App\Models\ParentProfile;
 use App\Models\Role;
 use App\Models\Subject;
 use App\Models\User;
-use App\Notifications\ParentInvitationEmail;
-use Illuminate\Support\Facades\Notification;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -209,12 +207,11 @@ it('shows the prospect in the admin CRM with its attempt', function () {
         ->getJson('/api/v1/admin/prospects')
         ->assertOk()
         ->assertJsonPath('data.0.parent_name', 'Karim Benali')
-        ->assertJsonPath('data.0.status', 'pending_activation')
+        ->assertJsonPath('data.0.status', 'to_contact')
         ->assertJsonPath('data.0.score_percent', 100);
 });
 
 it('moves a prospect through the call and invitation workflow', function () {
-    Notification::fake();
     $assessment = makePlacementAssessment($this->gradeLevel, $this->subject);
     $placementResultToken = placementResultToken($this->gradeLevel, $assessment);
 
@@ -233,33 +230,50 @@ it('moves a prospect through the call and invitation workflow', function () {
     $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
 
     actingAs($admin, 'sanctum')
-        ->postJson("/api/v1/admin/prospects/{$parentId}/confirm-call", [
-            'confirmed' => true,
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls")
+        ->assertCreated()
+        ->assertJsonPath('data.parent_profile_id', $parentId);
+
+    $callId = $this->app['db']->table('prospect_calls')->where('parent_profile_id', $parentId)->value('id');
+
+    $stopResponse = actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls/{$callId}/stop")
+        ->assertOk();
+
+    expect($stopResponse->json('data.duration_seconds'))
+        ->toBeInt()
+        ->toBeGreaterThanOrEqual(0);
+
+    actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls/{$callId}/complete", [
+            'outcome' => 'interested',
             'notes' => 'Parent joint et intéressé.',
-            'call_duration_minutes' => 10,
         ])
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_activation');
+        ->assertJsonPath('message', 'Invitation envoyée avec succès.')
+        ->assertJsonPath('data.status', 'invited');
+
+    actingAs($admin, 'sanctum')
+        ->getJson("/api/v1/admin/prospects/{$parentId}/attempts")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.calls')
+        ->assertJsonPath('data.calls.0.outcome', 'interested');
 
     $this->assertDatabaseHas('parent_profiles', [
         'id' => $parentId,
-        'status' => 'pending_activation',
-        'call_notes' => 'Parent joint et intéressé.',
+        'status' => 'invited',
     ]);
-
-    actingAs($admin, 'sanctum')
-        ->postJson("/api/v1/admin/prospects/{$parentId}/send-invitation", [
-            'channels' => ['email'],
-        ])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'invited');
+    $this->assertDatabaseHas('prospect_calls', [
+        'id' => $callId,
+        'outcome' => 'interested',
+        'notes' => 'Parent joint et intéressé.',
+    ]);
 
     $parent = ParentProfile::findOrFail($parentId);
     $this->assertDatabaseHas('account_invitations', [
         'user_id' => $parent->user_id,
         'status' => 'sent',
     ]);
-    Notification::assertSentTo($parent->user, ParentInvitationEmail::class);
 });
 
 it('rejects a non-admin on the CRM', function () {
@@ -269,6 +283,51 @@ it('rejects a non-admin on the CRM', function () {
     actingAs($parent, 'sanctum')
         ->getJson('/api/v1/admin/prospects')
         ->assertForbidden();
+});
+
+it('keeps an unclear call to contact and schedules a callback when requested', function () {
+    $registered = postJson('/api/v1/register', [
+        'first_name' => 'Karim',
+        'email' => 'karim@example.com',
+        'password' => 'Secret1234',
+        'password_confirmation' => 'Secret1234',
+        'student_first_name' => 'Yassine',
+        'grade_level_id' => $this->gradeLevel->id,
+        'placement_result_token' => placementResultToken($this->gradeLevel, makePlacementAssessment($this->gradeLevel, $this->subject)),
+    ])->assertCreated();
+
+    $parentId = $registered->json('user.parent_profile.id');
+    $admin = User::factory()->create(['status' => UserStatus::Active->value]);
+    $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
+
+    $callId = actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls")
+        ->assertCreated()
+        ->json('data.id');
+
+    actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls/{$callId}/complete", [
+            'outcome' => 'unclear',
+            'direction' => 'inbound',
+            'notes' => 'Le parent doit confirmer sa décision.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'to_contact');
+
+    expect(ParentProfile::findOrFail($parentId)->calls()->first()->direction)->toBe('inbound');
+
+    $callbackCallId = actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls")
+        ->assertCreated()
+        ->json('data.id');
+
+    actingAs($admin, 'sanctum')
+        ->postJson("/api/v1/admin/prospects/{$parentId}/calls/{$callbackCallId}/complete", [
+            'outcome' => 'callback_requested',
+            'next_call_at' => now()->addDay()->toISOString(),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'callback_scheduled');
 });
 
 it('deletes a prospect permanently when the parent is not interested', function () {
@@ -379,14 +438,4 @@ it('exposes the full attempt detail of a prospect per subject', function () {
         ->assertJsonPath('data.attempts.0.questions.0.prompt_fr', 'Q1')
         ->assertJsonPath('data.attempts.0.questions.0.is_correct', true)
         ->assertJsonPath('data.attempts.0.questions.0.options.0.option_text_fr', 'Correct');
-});
-
-it('lists the enrollments for the déroulement page', function () {
-    $admin = User::factory()->create(['status' => UserStatus::Active->value]);
-    $admin->roles()->attach(Role::where('code', RoleCode::Admin->value)->first()->id);
-
-    actingAs($admin, 'sanctum')
-        ->getJson('/api/v1/admin/enrollments')
-        ->assertOk()
-        ->assertJsonStructure(['data', 'meta']);
 });

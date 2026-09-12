@@ -16,8 +16,26 @@ class SubjectController extends Controller
 
     public function store(StoreSubjectRequest $request): JsonResponse
     {
-        $subject = Subject::create($request->validated());
+        $data = $request->validated();
+
+        if (isset($data['sort_order'])) {
+            $exists = Subject::where('sort_order', $data['sort_order'])->exists();
+            if ($exists) {
+                $data['sort_order'] = (Subject::max('sort_order') ?? 0) + 1;
+            }
+        } else {
+            $data['sort_order'] = (Subject::max('sort_order') ?? 0) + 1;
+        }
+
+        $subject = Subject::create($data);
 
         return response()->json($subject, 201);
+    }
+
+    public function destroy(Subject $subject): JsonResponse
+    {
+        $subject->delete();
+
+        return response()->json(['message' => 'Matière supprimée.']);
     }
 }

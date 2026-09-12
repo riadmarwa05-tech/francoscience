@@ -20,6 +20,7 @@ return [
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),
+        'delivery_mode' => env('RESEND_DELIVERY_MODE', 'auto'),
     ],
 
     'ses' => [

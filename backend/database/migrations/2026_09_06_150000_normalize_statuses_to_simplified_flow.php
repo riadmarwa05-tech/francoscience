@@ -15,11 +15,11 @@ return new class extends Migration
         // 2. Normalize parent_profiles: merge old CRM statuses
         DB::table('parent_profiles')
             ->where('status', 'pending')
-            ->update(['status' => 'pending_activation']);
+            ->update(['status' => 'to_contact']);
 
         DB::table('parent_profiles')
             ->whereIn('status', ['contacted', 'no_answer'])
-            ->update(['status' => 'pending_activation']);
+            ->update(['status' => 'to_contact']);
 
         DB::table('parent_profiles')
             ->whereIn('status', ['pending_offer', 'pending_payment_verification'])

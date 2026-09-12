@@ -13,7 +13,7 @@ export default function AdminDashboard() {
       .prospects()
       .then((res) => {
         if (!cancelled) {
-          setPendingCount(res.data.filter((p) => p.status === "pending_activation").length);
+          setPendingCount(res.data.filter((p) => p.status === "to_contact").length);
         }
       })
       .catch(() => {});

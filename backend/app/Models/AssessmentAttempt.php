@@ -13,7 +13,6 @@ class AssessmentAttempt extends Model
     protected $fillable = [
         'assessment_id',
         'student_profile_id',
-        'enrollment_id',
         'status',
         'started_at',
         'submitted_at',
@@ -43,11 +42,6 @@ class AssessmentAttempt extends Model
     public function studentProfile(): BelongsTo
     {
         return $this->belongsTo(StudentProfile::class);
-    }
-
-    public function enrollment(): BelongsTo
-    {
-        return $this->belongsTo(StudentProgramEnrollment::class, 'enrollment_id');
     }
 
     public function answers(): HasMany

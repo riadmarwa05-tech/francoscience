@@ -65,6 +65,15 @@ export default function AdminAssessmentsPage() {
   const [newSubject, setNewSubject] = useState({ code: "", name_fr: "", name_ar: "", sort_order: 1 });
   const [addingSubject, setAddingSubject] = useState(false);
 
+  const [questionsPerAttempt, setQuestionsPerAttempt] = useState<number>(10);
+  const [savingQuestionsPerAttempt, setSavingQuestionsPerAttempt] = useState(false);
+  const [showTestsList, setShowTestsList] = useState(false);
+
+  const applyActiveAssessment = (a: AdminAssessment | null) => {
+    setActiveAssessment(a);
+    setQuestionsPerAttempt(a?.questions_per_attempt ?? 10);
+  };
+
   const loadData = async (cancelled = false) => {
     try {
       const [catalog, list] = await Promise.all([catalogApi.get(), placementTestApi.list()]);
@@ -137,12 +146,12 @@ export default function AdminAssessmentsPage() {
     if (found) {
       try {
         const detail = await placementTestApi.show(found.id);
-        setActiveAssessment(detail.data);
+        applyActiveAssessment(detail.data);
       } catch {
         setActionError("Impossible de charger le test.");
       }
     } else {
-      setActiveAssessment(null);
+      applyActiveAssessment(null);
     }
   };
 
@@ -205,7 +214,7 @@ export default function AdminAssessmentsPage() {
     try {
       const res = await placementTestApi.create(l.id, s.id);
       setAssessments((prev) => [...prev, res.assessment]);
-      setActiveAssessment(res.assessment);
+      applyActiveAssessment(res.assessment);
     } catch (err) {
       const e = err as { message?: string };
       setActionError(e.message ?? "Erreur lors de la création.");
@@ -221,12 +230,27 @@ export default function AdminAssessmentsPage() {
 
     try {
       await placementTestApi.destroy(activeAssessment.id);
-      setActiveAssessment(null);
+      applyActiveAssessment(null);
       const list = await placementTestApi.list();
       setAssessments(list.data);
     } catch (err) {
       const e = err as { message?: string };
       setActionError(e.message ?? "Erreur lors de la suppression du test.");
+    }
+  };
+
+  const handleSaveQuestionsPerAttempt = async () => {
+    if (!activeAssessment) return;
+    setSavingQuestionsPerAttempt(true);
+    setActionError(null);
+    try {
+      const res = await placementTestApi.update(activeAssessment.id, { questions_per_attempt: Math.max(1, questionsPerAttempt) });
+      applyActiveAssessment({ ...activeAssessment, questions_per_attempt: res.test.questions_per_attempt });
+    } catch (err) {
+      const e = err as { message?: string };
+      setActionError(e.message ?? "Erreur lors de l'enregistrement.");
+    } finally {
+      setSavingQuestionsPerAttempt(false);
     }
   };
 
@@ -305,8 +329,49 @@ export default function AdminAssessmentsPage() {
           <h1 className="admin-header-title">Tests de positionnement</h1>
           <p className="admin-header-subtitle text-sm text-slate-500 mt-1">Rédigez les questions (QCM ou Vrai/Faux) pour chaque niveau et chaque matière.</p>
         </div>
-        <div className="admin-badge success">{assessments.length} test(s) · {assessments.reduce((sum, a) => sum + (a.questions_count ?? 0), 0)} question(s)</div>
+        <button
+          onClick={() => setShowTestsList((v) => !v)}
+          className="admin-badge success cursor-pointer hover:opacity-80 transition"
+          title="Afficher les tests existants"
+        >
+          {assessments.length} test(s) ▾
+        </button>
       </div>
+
+      {showTestsList && assessments.length > 0 && (
+        <div className="admin-card p-5 mb-8">
+          <h2 className="admin-card-title mb-3">Tests existants</h2>
+          <div className="flex flex-wrap gap-2">
+            {assessments.map((a) => {
+              const level = gradeLevels.find((l) => l.id === a.grade_level_id);
+              const subject = subjects.find((s) => s.id === a.subject_id);
+              const isActive = activeAssessment?.id === a.id;
+              return (
+                <button
+                  key={a.id}
+                  onClick={async () => {
+                    setSelectedLevelId(a.grade_level_id ?? "");
+                    setSelectedSubjectId(a.subject_id ?? "");
+                    try {
+                      const detail = await placementTestApi.show(a.id);
+                      applyActiveAssessment(detail.data);
+                    } catch {
+                      setActionError("Impossible de charger le test.");
+                    }
+                  }}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold border-2 transition ${
+                    isActive
+                      ? "border-primary bg-blue-50 text-primary"
+                      : "border-slate-100 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  {level?.code ?? "?"} {subject?.name_fr ?? "?"}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {error && <div className="admin-alert mb-6">{error}</div>}
       {actionError && <div className="admin-alert mb-6">{actionError}</div>}
@@ -340,11 +405,40 @@ export default function AdminAssessmentsPage() {
 
       {activeAssessment && (
         <>
-          <div className="admin-header-row items-center mb-4">
-            <div><h2 className="admin-card-title flex items-center gap-2">{activeAssessment.title_fr}<span className="admin-badge success">{activeAssessment.questions?.length ?? 0} question(s)</span></h2></div>
-            <div className="flex gap-2 items-center">
-              <button onClick={scrollToForm} className="admin-btn-outline border-primary text-primary hover:bg-indigo-50">+ Ajouter une question</button>
-              <button onClick={handleDeleteTest} className="admin-btn-outline text-red-600 border-red-200 hover:bg-red-50">Supprimer le test</button>
+          <div className="admin-card p-5 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <h2 className="admin-card-title flex items-center gap-2">
+                {activeAssessment.title_fr}
+                <span className="admin-badge success">{activeAssessment.questions?.length ?? 0} question(s)</span>
+              </h2>
+              <div className="flex gap-2">
+                <button onClick={scrollToForm} className="admin-btn">+ Ajouter une question</button>
+                <button
+                  onClick={handleDeleteTest}
+                  className="px-5 py-2 text-sm font-semibold bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition"
+                >
+                  Supprimer le test
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pt-4">
+              <span className="admin-form-label" style={{ marginBottom: 0 }}>Questions affichées au visiteur</span>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={questionsPerAttempt}
+                onChange={(e) => setQuestionsPerAttempt(Math.max(1, parseInt(e.target.value) || 1))}
+                className="w-20 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-1 focus:ring-primary outline-none transition"
+                title="Nombre de questions tirées aléatoirement par matière lors d'une tentative"
+              />
+              <button
+                onClick={handleSaveQuestionsPerAttempt}
+                disabled={savingQuestionsPerAttempt}
+                className="admin-btn"
+              >
+                {savingQuestionsPerAttempt ? "Enregistrement…" : "Enregistrer"}
+              </button>
             </div>
           </div>
           <div className="mb-6"><input type="text" placeholder="Rechercher une question par mot-clé (ex: verbe)..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className={inputClass} /></div>

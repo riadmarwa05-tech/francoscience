@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import type {
   AssessmentQuestion,
   ProspectsResponse,
+  ProspectCall,
   ResultLevel,
   User,
 } from "@/lib/types";
@@ -88,7 +89,6 @@ export const placementApi = {
       { placement_token: placementToken, results },
     ),
 };
-
 export const authApi = {
   register: (payload: RegisterVisitorPayload) =>
     api.post<{ message: string; user: User }>("/api/v1/register", payload),
@@ -96,8 +96,8 @@ export const authApi = {
     api.post<LoginResponse>("/api/v1/login", { login, password }),
   logout: () => api.post<{ message: string }>("/api/v1/logout"),
   checkActivationToken: (token: string) =>
-    api.get<{ valid: boolean }>(`/api/public/activation/check/${token}`),
-  activateAccount: (payload: { token: string; email: string; password: string }) =>
+    api.get<{ valid: boolean; email?: string | null }>(`/api/public/activation/check/${token}`),
+  activateAccount: (payload: { token: string; email: string; password: string; password_confirmation: string }) =>
     api.post<{ message: string; access_token: string; token_type: string; redirect: string; user: User }>(
       "/api/public/activation",
       payload,
@@ -136,26 +136,29 @@ export interface ProspectAttemptsDetail {
   phone: string | null;
   student_name: string;
   status: string;
+  calls: ProspectCall[];
   attempts: ProspectAttemptDetail[];
 }
 
 export const crmApi = {
   prospects: () => api.get<ProspectsResponse>("/api/v1/admin/prospects"),
-  confirmCall: (id: number, confirmed = true, notes?: string) =>
-    api.post<{ message: string }>(`/api/v1/admin/prospects/${id}/confirm-call`, {
-      confirmed,
-      notes,
-    }),
-  sendInvitation: (id: number, channels: Array<"email" | "whatsapp">) =>
-    api.post<{ message: string }>(`/api/v1/admin/prospects/${id}/send-invitation`, {
-      channels,
-    }),
+  reactivate: (id: number, reason: string) =>
+    api.post<{ message: string }>(`/api/v1/admin/prospects/${id}/reactivate`, { reason }),
+  startCall: (id: number, direction: "inbound" | "outbound" = "outbound") =>
+    api.post<{ message: string; data: { id: number; started_at: string } }>(`/api/v1/admin/prospects/${id}/calls`, { direction }),
+  completeCall: (prospectId: number, callId: number, payload: {
+    direction?: "inbound" | "outbound";
+    outcome: string;
+    notes?: string;
+    next_call_at?: string;
+  }) =>
+    api.post<{ message: string; data: { status: string } }>(`/api/v1/admin/prospects/${prospectId}/calls/${callId}/complete`, payload),
+  stopCall: (prospectId: number, callId: number) =>
+    api.post<{ message: string; data: { ended_at: string; duration_seconds: number } }>(`/api/v1/admin/prospects/${prospectId}/calls/${callId}/stop`),
+  cancelCall: (prospectId: number, callId: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/prospects/${prospectId}/calls/${callId}`),
   deleteProspect: (id: number) =>
     api.delete<{ message: string }>(`/api/v1/admin/prospects/${id}`),
-  updateStatus: (userId: number, status: string) =>
-    api.put<{ message: string }>(`/api/v1/admin/prospects/${userId}`, {
-      status,
-    }),
   attempts: (userId: number) =>
     api.get<{ data: ProspectAttemptsDetail | null }>(
       `/api/v1/admin/prospects/${userId}/attempts`,
@@ -214,35 +217,6 @@ export const invitationApi = {
   }) => api.post<{ message: string; link: string }>("/api/v1/admin/invitations", payload),
 };
 
-export interface EnrollmentRow {
-  id: number;
-  status: string;
-  started_at: string | null;
-  student_name: string | null;
-  parent_name: string | null;
-  parent_phone: string | null;
-  parent_email: string | null;
-  program_name: string | null;
-  grade_level: string | null;
-  subject: string | null;
-  lessons_total: number;
-  lessons_completed: number;
-}
-
-export interface EnrollmentsResponse {
-  data: EnrollmentRow[];
-  meta: {
-    total: number;
-    per_page: number;
-    current_page: number;
-    last_page: number;
-  };
-}
-
-export const enrollmentApi = {
-  list: () => api.get<EnrollmentsResponse>("/api/v1/admin/enrollments"),
-};
-
 export interface AdminAssessmentQuestion {
   id: number;
   question_type: "single_choice" | "true_false";
@@ -268,36 +242,11 @@ export interface AdminAssessment {
   subject_id: number | null;
   is_published: boolean;
   questions_count?: number;
+  questions_per_attempt?: number | null;
   gradeLevel?: GradeLevel | null;
   subject?: Subject | null;
   questions?: AdminAssessmentQuestion[];
 }
-
-export const adminAssessmentApi = {
-  list: () => api.get<{ data: AdminAssessment[] }>("/api/v1/admin/assessments"),
-  show: (id: number) =>
-    api.get<{ data: AdminAssessment }>(`/api/v1/admin/assessments/${id}`),
-  create: (gradeLevelId: number, subjectId: number) =>
-    api.post<{ test: AdminAssessment; message: string }>(
-      "/api/v1/admin/assessments",
-      { grade_level_id: gradeLevelId, subject_id: subjectId },
-    ),
-  addQuestion: (
-    id: number,
-    payload: {
-      question_type: "single_choice" | "true_false";
-      prompt_fr: string;
-      prompt_ar?: string;
-      points: number;
-      options?: Array<{ option_text_fr: string; option_text_ar?: string; is_correct: boolean }>;
-      is_true?: boolean;
-    },
-  ) => api.post<{ message: string }>(`/api/v1/admin/assessments/${id}/questions`, payload),
-  deleteQuestion: (questionId: number) =>
-    api.delete<{ message: string }>(`/api/v1/admin/assessments/questions/${questionId}`),
-  destroy: (id: number) =>
-    api.delete<{ message: string }>(`/api/v1/admin/assessments/${id}`),
-};
 
 export const placementTestApi = {
   list: () => api.get<{ data: AdminAssessment[] }>("/api/v1/admin/placement-tests"),
@@ -333,6 +282,8 @@ export const placementTestApi = {
   ) => api.put<{ message: string; question: AdminAssessmentQuestion }>(`/api/v1/admin/placement-tests/${id}/questions/${questionId}`, payload),
   deleteQuestion: (testId: number, questionId: number) =>
     api.delete<{ message: string }>(`/api/v1/admin/placement-tests/${testId}/questions/${questionId}`),
+  update: (id: number, payload: { questions_per_attempt?: number | null; is_published?: boolean }) =>
+    api.put<{ test: AdminAssessment; message: string }>(`/api/v1/admin/placement-tests/${id}`, payload),
   destroy: (id: number) =>
     api.delete<{ message: string }>(`/api/v1/admin/placement-tests/${id}`),
 };
@@ -454,17 +405,17 @@ export interface ProgramPayload {
 
 export const catalogApi = {
   get: async (): Promise<CatalogResponse> => {
-    const [gradeLevels, subjects, programs] = await Promise.all([
-      api.get<GradeLevel[]>("/api/v1/admin/grade-levels"),
-      api.get<Subject[]>("/api/v1/admin/subjects"),
-      api.get<Program[]>("/api/v1/admin/programs"),
-    ]);
-    return { grade_levels: gradeLevels, subjects: subjects, programs: programs };
+    const response = await api.get<{ data: CatalogResponse }>("/api/v1/admin/catalog");
+    return response.data;
   },
   createGradeLevel: (payload: { code: string; name_fr: string; name_ar: string; sort_order: number }) =>
     api.post<GradeLevel>("/api/v1/admin/grade-levels", payload),
+  destroyGradeLevel: (id: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/grade-levels/${id}`),
   createSubject: (payload: { code: string; name_fr: string; name_ar: string; sort_order: number }) =>
     api.post<Subject>("/api/v1/admin/subjects", payload),
+  destroySubject: (id: number) =>
+    api.delete<{ message: string }>(`/api/v1/admin/subjects/${id}`),
 };
 
 export const programApi = {
@@ -605,9 +556,9 @@ export const quizApi = {
       `/api/v1/admin/quizzes/${quizId}/questions/${questionId}`,
       payload,
     ),
-  destroyQuestion: (questionId: number) =>
+  destroyQuestion: (quizId: number, questionId: number) =>
     api.delete<{ message: string }>(
-      `/api/v1/admin/quizzes/questions/${questionId}`,
+      `/api/v1/admin/quizzes/${quizId}/questions/${questionId}`,
     ),
 };
 
@@ -619,32 +570,12 @@ export const audioApi = {
   },
 };
 
-export interface SubscriptionPlan {
-  id: number;
-  code: string;
-  name_fr: string;
-  name_ar: string;
-  max_students: number;
-  duration_days: number;
-  price_amount: number;
-  currency_code: string;
-  is_active: boolean;
-}
-
-export const subscriptionPlanApi = {
-  list: () => api.get<SubscriptionPlan[]>("/api/v1/admin/subscription-plans"),
-  create: (payload: Partial<SubscriptionPlan>) =>
-    api.post<SubscriptionPlan>("/api/v1/admin/subscription-plans", payload),
-  update: (id: number, payload: Partial<SubscriptionPlan>) =>
-    api.put<SubscriptionPlan>(`/api/v1/admin/subscription-plans/${id}`, payload),
-  destroy: (id: number) =>
-    api.delete<{ message: string }>(`/api/v1/admin/subscription-plans/${id}`),
-};
 
 
-export const parentApi = {
-  getDashboard: () => api.get<DataWrapper<import("@/lib/types").ParentDashboardData>>("/api/v1/parent/dashboard"),
-  chooseOffer: (planId: number) => api.post<{ message: string }>("/api/v1/parent/offer/choose", { plan_id: planId }),
-  regenerateStudentCode: (studentId: number) => api.post<{ message: string, code: string }>("/api/v1/parent/student-code/regenerate", { student_id: studentId }),
-};
+
+
+
+
+
+
 

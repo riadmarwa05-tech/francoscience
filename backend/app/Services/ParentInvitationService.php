@@ -19,6 +19,8 @@ class ParentInvitationService
     /**
      * Génère et envoie l'invitation d'activation au parent.
      * Supporte les templates et le contenu personnalisé.
+     *
+     * @return string|null Le lien d'activation si l'email a été envoyé, sinon null.
      */
     public function sendInvitation(
         ParentProfile $parent,
@@ -26,19 +28,15 @@ class ParentInvitationService
         ?int $templateId = null,
         ?string $customSubject = null,
         ?string $customBody = null,
-    ): string {
+    ): ?string {
+        if (empty($parent->user?->email)) {
+            throw new \InvalidArgumentException('Une adresse email est requise pour envoyer une invitation.');
+        }
+
         $token = Str::random(64);
         $expiresAt = now()->addDays(self::TOKEN_TTL_DAYS);
         $deliveryChannel = 'email';
         $destination = $parent->user->email;
-
-        if (in_array('whatsapp', $channels) && ! empty($parent->user->phone)) {
-            $deliveryChannel = 'whatsapp';
-            $destination = $parent->user->phone;
-        } elseif (in_array('sms', $channels) && ! empty($parent->user->phone)) {
-            $deliveryChannel = 'sms';
-            $destination = $parent->user->phone;
-        }
 
         // 1. Crée l'invitation avec status 'pending'
         $invitation = AccountInvitation::create([
@@ -47,6 +45,7 @@ class ParentInvitationService
             'delivery_channel' => $deliveryChannel,
             'destination' => $destination ?? 'unknown',
             'token_hash' => Hash::make($token),
+            'token_lookup_hash' => hash('sha256', $token),
             'status' => 'pending',
             'expires_at' => $expiresAt,
         ]);
@@ -55,16 +54,13 @@ class ParentInvitationService
         // Les autres invitations (relances, etc.) ne changent pas le statut
         $template = $templateId ? InvitationTemplate::find($templateId) : null;
         $isRegistrationInvitation = $template && $template->name === "Invitation d'inscription (Défaut)";
-        
+
         // Change status to 'invited' if this is a registration invitation OR if the parent hasn't been invited yet
-        $shouldInvite = $isRegistrationInvitation || in_array($parent->status, [ParentProfileStatus::PendingActivation, ParentProfileStatus::Contacted]);
-        
-        if ($shouldInvite) {
-            $parent->update([
-                'status' => ParentProfileStatus::Invited,
-                'invited_at' => now(),
-            ]);
-        }
+        $shouldInvite = $isRegistrationInvitation || in_array($parent->status, [
+            ParentProfileStatus::ToContact,
+            ParentProfileStatus::CallbackScheduled,
+            ParentProfileStatus::NotInterested,
+        ], true);
 
         $activationLink = config('app.frontend_url')."/auth/activate/{$token}";
 
@@ -87,25 +83,22 @@ class ParentInvitationService
             $emailBody = $resolvedBody;
         }
 
-        $whatsappSent = false;
-        if (in_array('whatsapp', $channels) && $parent->user->phone) {
-            $whatsappSent = $this->sendWhatsAppInvitation($parent, $activationLink, $resolvedBody);
-        }
-
-        $smsSent = false;
-        if (in_array('sms', $channels) && $parent->user->phone) {
-            $smsSent = $this->sendSmsInvitation($parent, $activationLink, $resolvedBody);
-        }
-
         // 5. Met à jour l'invitation en 'sent' si au moins un canal a réussi
         $updateData = [
-            'status' => ($emailSent || $whatsappSent || $smsSent) ? 'sent' : 'failed',
-            'sent_at' => ($emailSent || $whatsappSent || $smsSent) ? now() : null,
+            'status' => $emailSent ? 'sent' : 'failed',
+            'sent_at' => $emailSent ? now() : null,
             'subject' => $emailSubject,
             'body' => $emailBody,
             'template_name' => $templateId ? ($template->name ?? null) : null,
         ];
         $invitation->update($updateData);
+
+        if ($emailSent && $shouldInvite) {
+            $parent->update([
+                'status' => ParentProfileStatus::Invited,
+                'invited_at' => now(),
+            ]);
+        }
 
         Log::info('Invitation envoyée', [
             'parent_id' => $parent->id,
@@ -113,16 +106,24 @@ class ParentInvitationService
             'channels' => $channels,
             'template_id' => $templateId,
             'email_sent' => $emailSent,
-            'whatsapp_sent' => $whatsappSent,
-            'sms_sent' => $smsSent,
             'expires_at' => $expiresAt,
         ]);
 
-        return $activationLink;
+        return $emailSent ? $activationLink : null;
     }
 
     private function sendEmailInvitation(ParentProfile $parent, string $link, ?string $subject = null, ?string $body = null): bool
     {
+        if ($this->shouldSimulateEmail()) {
+            Log::info('Invitation email simulée', [
+                'parent_id' => $parent->id,
+                'destination' => $parent->user->email,
+                'reason' => 'Resend non configuré pour une livraison réelle.',
+            ]);
+
+            return true;
+        }
+
         try {
             if ($subject && $body) {
                 $parent->user->notify(new CustomInvitationEmail($subject, $body, $link));
@@ -141,48 +142,23 @@ class ParentInvitationService
         }
     }
 
-    private function sendWhatsAppInvitation(ParentProfile $parent, string $link, ?string $body = null): bool
+    private function shouldSimulateEmail(): bool
     {
-        try {
-            // TODO: Intégrer API WhatsApp (Twilio, 360dialog, etc.)
-            // Pour l'instant, log seulement
-            Log::info('WhatsApp invitation (simulé)', [
-                'to' => $parent->user->phone,
-                'link' => $link,
-                'body' => $body,
-            ]);
+        $mode = config('services.resend.delivery_mode', 'auto');
 
+        if ($mode === 'simulate') {
             return true;
-        } catch (\Throwable $e) {
-            Log::error('Erreur envoi WhatsApp', [
-                'parent_id' => $parent->id,
-                'error' => $e->getMessage(),
-            ]);
+        }
 
+        if ($mode === 'real') {
             return false;
         }
-    }
 
-    private function sendSmsInvitation(ParentProfile $parent, string $link, ?string $body = null): bool
-    {
-        try {
-            // TODO: Intégrer API SMS (Twilio, Vonage, etc.)
-            // Pour l'instant, log seulement
-            Log::info('SMS invitation (simulé)', [
-                'to' => $parent->user->phone,
-                'link' => $link,
-                'body' => $body,
-            ]);
+        $fromAddress = (string) config('mail.from.address');
 
-            return true;
-        } catch (\Throwable $e) {
-            Log::error('Erreur envoi SMS', [
-                'parent_id' => $parent->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return false;
-        }
+        return config('mail.default') !== 'resend'
+            || blank(config('services.resend.key'))
+            || str_ends_with(strtolower($fromAddress), '@resend.dev');
     }
 
     /**
@@ -190,35 +166,23 @@ class ParentInvitationService
      */
     public function validateInvitationToken(string $token): ?ParentProfile
     {
-        $invitations = AccountInvitation::where('expires_at', '>', now())
-            ->whereIn('status', ['pending', 'sent'])
-            ->get();
+        $invitation = $this->getInvitationFromToken($token);
 
-        foreach ($invitations as $invitation) {
-            if (Hash::check($token, $invitation->token_hash)) {
-                return $invitation->user->parentProfile;
-            }
-        }
-
-        return null;
+        return $invitation?->user?->parentProfile;
     }
 
     /**
      * Valide un token d'invitation et retourne l'invitation elle-même
+     * via un lookup indexé par hash (O(1) au lieu de O(n)).
      */
     public function getInvitationFromToken(string $token): ?AccountInvitation
     {
-        $invitations = AccountInvitation::where('expires_at', '>', now())
+        $lookupHash = hash('sha256', $token);
+
+        return AccountInvitation::where('token_lookup_hash', $lookupHash)
+            ->where('expires_at', '>', now())
             ->whereIn('status', ['pending', 'sent'])
-            ->get();
-
-        foreach ($invitations as $invitation) {
-            if (Hash::check($token, $invitation->token_hash)) {
-                return $invitation;
-            }
-        }
-
-        return null;
+            ->first();
     }
 
     /**

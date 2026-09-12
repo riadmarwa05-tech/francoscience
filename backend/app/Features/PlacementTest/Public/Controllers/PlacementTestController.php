@@ -53,7 +53,7 @@ class PlacementTestController extends Controller
             $questions = $assessment->questions()
                 ->with('options')
                 ->inRandomOrder()
-                ->limit(PlacementEvaluationService::QUESTIONS_PER_SUBJECT)
+                ->limit($assessment->questions_per_attempt ?? PlacementEvaluationService::QUESTIONS_PER_SUBJECT)
                 ->get();
 
             $attemptAssessments[] = [

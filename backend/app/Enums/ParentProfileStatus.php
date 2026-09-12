@@ -4,11 +4,9 @@ namespace App\Enums;
 
 enum ParentProfileStatus: string
 {
-    // Créé après le test, à contacter par l'admin
-    case PendingActivation = 'pending_activation';
+    case ToContact = 'to_contact';
 
-    // Appel confirmé par l'admin
-    case Contacted = 'contacted';
+    case CallbackScheduled = 'callback_scheduled';
 
     // Invitation envoyée, en attente d'activation
     case Invited = 'invited';

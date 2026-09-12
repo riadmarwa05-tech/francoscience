@@ -76,11 +76,6 @@ class User extends Authenticatable
         return $this->hasMany(AccountInvitation::class);
     }
 
-    public function paymentProofsSubmitted(): HasMany
-    {
-        return $this->hasMany(PaymentProof::class, 'submitted_by_user_id');
-    }
-
     public function hasRole(string $code): bool
     {
         return $this->roles->contains(fn (Role $role) => $role->code === $code);

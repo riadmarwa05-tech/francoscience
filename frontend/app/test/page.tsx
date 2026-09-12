@@ -260,8 +260,8 @@ export default function TestPage() {
   return (
     <div className="relative flex-1 flex flex-col overflow-hidden">
       <div className="absolute inset-0 -z-10">
-        <div className="absolute -top-32 -left-32 w-[500px] h-[500px] bg-blue-400/15 rounded-full blur-3xl" />
-        <div className="absolute -bottom-32 -right-32 w-[500px] h-[500px] bg-sky-300/15 rounded-full blur-3xl" />
+        <div className="absolute -top-32 -left-32 w-125 h-125 bg-blue-400/15 rounded-full blur-3xl" />
+        <div className="absolute -bottom-32 -right-32 w-125 h-125 bg-sky-300/15 rounded-full blur-3xl" />
       </div>
 
       <div className="container mx-auto px-4 max-w-3xl flex-1 flex flex-col justify-center py-12">
@@ -347,7 +347,7 @@ function LevelStep({
   const { t } = useI18n();
   return (
     <div className="bg-white rounded-3xl p-10 shadow-2xl shadow-slate-200/50 text-center border border-slate-100 relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-blue-50 to-transparent rounded-bl-full" />
+      <div className="absolute top-0 right-0 w-40 h-40 bg-linear-to-br from-blue-50 to-transparent rounded-bl-full" />
       <div className="mx-auto w-20 h-20 bg-gradient-premium rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-blue-500/20 rotate-3">
         <svg className="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -410,7 +410,7 @@ function IntroStep({
   const { t } = useI18n();
   return (
     <div className="bg-white rounded-3xl p-10 shadow-2xl shadow-slate-200/50 text-center border border-slate-100 relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-40 h-40 bg-gradient-to-br from-blue-50 to-transparent rounded-bl-full" />
+      <div className="absolute top-0 right-0 w-40 h-40 bg-linear-to-br from-blue-50 to-transparent rounded-bl-full" />
       <div className="mx-auto w-20 h-20 bg-gradient-premium rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-blue-500/20 rotate-3">
         <svg className="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -587,7 +587,7 @@ function ResultStep({
 
   return (
     <div className="bg-white rounded-3xl p-10 shadow-2xl shadow-slate-200/50 text-center border border-slate-100 relative overflow-hidden">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-72 h-40 bg-gradient-to-b from-blue-50 to-transparent -z-0" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-72 h-40 bg-linear-to-b from-blue-50 to-transparent z-0" />
       <div className="relative">
         <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-6">
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

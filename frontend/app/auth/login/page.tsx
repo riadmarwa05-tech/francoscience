@@ -70,8 +70,8 @@ export default function LoginPage() {
   return (
     <div className="flex-1 flex items-center justify-center relative overflow-hidden px-4 py-16">
       <div className="absolute inset-0 -z-10">
-        <div className="absolute -top-40 -right-40 w-[600px] h-[600px] bg-blue-500/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-[600px] h-[600px] bg-sky-400/10 rounded-full blur-3xl" />
+        <div className="absolute -top-40 -right-40 w-150 h-150 bg-blue-500/10 rounded-full blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-150 h-150 bg-sky-400/10 rounded-full blur-3xl" />
       </div>
 
       <div className="w-full max-w-md">

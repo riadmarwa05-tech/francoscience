@@ -95,6 +95,45 @@ export default function ProspectAttemptDetailPage() {
             </div>
           </div>
 
+          <section className="admin-card p-6 mb-6">
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Historique des appels</h2>
+                <p className="text-sm text-slate-500">Dates, durée, notes et décisions conservées.</p>
+              </div>
+              <span className="admin-badge">{detail.calls.length} appel(s)</span>
+            </div>
+            {detail.calls.length === 0 ? (
+              <p className="text-sm text-slate-400">Aucun appel enregistré.</p>
+            ) : (
+              <div className="space-y-4">
+                {detail.calls.map((call) => (
+                  <article key={call.id} className="border border-slate-200 rounded-lg p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {call.direction === "inbound" ? "Appel entrant" : "Appel sortant"}
+                        </p>
+                        <p className="text-xs text-slate-500">Date : {formatDate(call.started_at)}</p>
+                        <p className="text-xs text-slate-500">
+                          Début : {formatTime(call.started_at)} · Fin : {call.ended_at ? formatTime(call.ended_at) : "En cours"}
+                        </p>
+                      </div>
+                      <span className="admin-badge success">{formatCallDuration(call.duration_seconds)}</span>
+                    </div>
+                    <p className="text-sm text-slate-600 mt-3">Notes : {call.notes || "Aucune note"}</p>
+                    <p className="text-sm text-slate-600 mt-2">
+                      Résultat : <strong>{CALL_OUTCOME_LABELS[call.outcome ?? ""] ?? "Non renseigné"}</strong>
+                    </p>
+                    {call.next_call_at && (
+                      <p className="text-sm text-amber-700 mt-2">Rappel : {formatDateTime(call.next_call_at)}</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
           <div className="space-y-6">
             {detail.attempts.length === 0 && (
               <div className="admin-card p-8 text-center text-slate-400">
@@ -217,4 +256,39 @@ export default function ProspectAttemptDetailPage() {
       )}
     </div>
   );
+}
+
+const CALL_OUTCOME_LABELS: Record<string, string> = {
+  interested: "Intéressé",
+  not_interested: "Non intéressé",
+  callback_requested: "Rappel demandé",
+  no_answer: "Sans réponse",
+  wrong_number: "Numéro incorrect",
+  unclear: "Réponse non claire",
+};
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function formatTime(value: string): string {
+  return new Date(value).toLocaleTimeString("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDateTime(value: string): string {
+  return `${formatDate(value)} à ${formatTime(value)}`;
+}
+
+function formatCallDuration(seconds: number | null): string {
+  if (seconds === null) return "Durée inconnue";
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes} min ${remainingSeconds.toString().padStart(2, "0")} s`;
 }

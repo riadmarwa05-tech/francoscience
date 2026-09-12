@@ -12,6 +12,7 @@ class AccountInvitation extends Model
         'delivery_channel',
         'destination',
         'token_hash',
+        'token_lookup_hash',
         'status',
         'sent_at',
         'accepted_at',

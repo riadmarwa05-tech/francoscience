@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
-import { invitationApi, invitationTemplateApi, InvitationTemplate } from '@/lib/services';
+import { invitationApi, invitationTemplateApi, InvitationLog, InvitationTemplate } from '@/lib/services';
 
 export default function AdminInvitationsPage() {
   const [activeView, setActiveView] = useState<'create' | 'templates' | 'history'>('create');
@@ -25,6 +25,8 @@ export default function AdminInvitationsPage() {
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<InvitationTemplate> | null>(null);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [history, setHistory] = useState<InvitationLog[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   
 const loadTemplates = useCallback(async () => {
     try {
@@ -73,7 +75,7 @@ const loadTemplates = useCallback(async () => {
       setLoading(true);
       setInvitationLink('');
       
-      const payload: Record<string, unknown> = {
+      const payload: Parameters<typeof invitationApi.create>[0] = {
         role: formData.role,
         first_name: formData.first_name,
         email: formData.email || undefined,
@@ -181,7 +183,6 @@ const loadTemplates = useCallback(async () => {
                   <label className="block text-sm font-medium text-slate-700 mb-2">Type de compte</label>
                   <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition">
                     <option value="parent">Parent</option>
-                    <option value="student">Élève autonome</option>
                   </select>
                 </div>
                 <div>
@@ -205,9 +206,9 @@ const loadTemplates = useCallback(async () => {
                 <label className="block text-sm font-medium text-slate-700 mb-3">Canal d&apos;envoi</label>
                 <div className="flex gap-6">
                   {['email', 'whatsapp', 'sms'].map(channel => (
-                    <label key={channel} className={`flex items-center gap-3 p-4 border rounded-xl cursor-pointer transition flex-1 ${formData.delivery_channel === channel ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200 hover:border-slate-300'}`}>
-                      <input type="radio" name="channel" value={channel} checked={formData.delivery_channel === channel} onChange={e => setFormData({...formData, delivery_channel: e.target.value})} className="w-4 h-4 text-primary focus:ring-primary border-gray-300" />
-                      <span className="capitalize font-medium text-slate-700">{channel}</span>
+                    <label key={channel} className={`flex items-center gap-3 p-4 border rounded-xl transition flex-1 ${channel === 'email' ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'} ${formData.delivery_channel === channel ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200'}`}>
+                      <input type="radio" name="channel" value={channel} checked={formData.delivery_channel === channel} onChange={e => setFormData({...formData, delivery_channel: e.target.value})} disabled={channel !== 'email'} className="w-4 h-4 text-primary focus:ring-primary border-gray-300" />
+                      <span className="capitalize font-medium text-slate-700">{channel}{channel !== 'email' ? ' (bientôt)' : ''}</span>
                     </label>
                   ))}
                 </div>

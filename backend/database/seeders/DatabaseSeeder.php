@@ -3,22 +3,22 @@
 namespace Database\Seeders;
 
 use App\Enums\AssessmentType;
+use App\Enums\ParentProfileStatus;
 use App\Enums\RoleCode;
 use App\Enums\UserStatus;
 use App\Models\Assessment;
 use App\Models\AssessmentOption;
-use App\Models\AssessmentQuestion;
 use App\Models\GradeLevel;
 use App\Models\InvitationTemplate;
 use App\Models\LearningItem;
-use App\Models\Lesson;
+use App\Models\ParentProfile;
 use App\Models\Program;
-use App\Models\ProgramWeek;
+use App\Models\ProspectCall;
 use App\Models\Role;
+use App\Models\StudentProfile;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -30,6 +30,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPlacementTests();
         $this->seedDemoProgram();
         $this->seedInvitationTemplates();
+        $this->seedDemoProspects();
     }
 
     private function seedRoles(): void
@@ -520,7 +521,7 @@ class DatabaseSeeder extends Seeder
             'prompt_ar' => $promptAr,
             'options' => [
                 ['Vrai', $isTrue],
-                ['Faux', !$isTrue],
+                ['Faux', ! $isTrue],
             ],
         ]];
     }
@@ -534,5 +535,95 @@ class DatabaseSeeder extends Seeder
                 'body' => "Bonjour {prenom},\n\nUn conseiller pédagogique FrancoScience vous a invité à créer votre espace parent.\n\nCliquez sur le lien ci-dessous pour définir votre mot de passe et accéder à votre tableau de bord :\n{lien}\n\nCe lien expire dans 7 jours.\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet email.\n\nL'équipe FrancoScience",
             ],
         );
+    }
+
+    private function seedDemoProspects(): void
+    {
+        $parentRole = Role::where('code', RoleCode::Parent->value)->firstOrFail();
+
+        $prospects = [
+            [
+                'email' => 'demo.to-contact@francoscience.test',
+                'first_name' => 'Nadia',
+                'last_name' => 'Amrani',
+                'phone' => '+212600000101',
+                'student_first_name' => 'Yasmine',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+            [
+                'email' => 'demo.callback@francoscience.test',
+                'first_name' => 'Omar',
+                'last_name' => 'Bennani',
+                'phone' => '+212600000102',
+                'student_first_name' => 'Adam',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+            [
+                'email' => 'demo-no-answer@francoscience.test',
+                'first_name' => 'Salma',
+                'last_name' => 'Idrissi',
+                'phone' => '+212600000103',
+                'student_first_name' => 'Rayane',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+            [
+                'email' => 'demo-invited@francoscience.test',
+                'first_name' => 'Hicham',
+                'last_name' => 'Tazi',
+                'phone' => '+212600000104',
+                'student_first_name' => 'Lina',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+            [
+                'email' => 'demo-archived@francoscience.test',
+                'first_name' => 'Imane',
+                'last_name' => 'El Fassi',
+                'phone' => '+212600000105',
+                'student_first_name' => 'Mehdi',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+            [
+                'email' => 'demo-inbound@francoscience.test',
+                'first_name' => 'Youssef',
+                'last_name' => 'Berrada',
+                'phone' => '+212600000106',
+                'student_first_name' => 'Aya',
+                'status' => ParentProfileStatus::ToContact,
+            ],
+        ];
+
+        foreach ($prospects as $data) {
+            $user = User::firstOrCreate(
+                ['email' => $data['email']],
+                [
+                    'first_name' => $data['first_name'],
+                    'last_name' => $data['last_name'],
+                    'phone' => $data['phone'],
+                    'password' => 'password123',
+                    'status' => $data['status'] === ParentProfileStatus::Active
+                        ? UserStatus::Active->value
+                        : UserStatus::Pending->value,
+                ],
+            );
+            $user->roles()->syncWithoutDetaching([$parentRole->id]);
+
+            $parent = ParentProfile::updateOrCreate(
+                ['user_id' => $user->id],
+                ['status' => $data['status']->value],
+            );
+
+            ProspectCall::where('parent_profile_id', $parent->id)->delete();
+            $user->invitations()->delete();
+
+            StudentProfile::firstOrCreate(
+                ['parent_profile_id' => $parent->id],
+                [
+                    'first_name' => $data['student_first_name'],
+                    'last_name' => $data['last_name'],
+                    'status' => 'active',
+                ],
+            );
+
+        }
     }
 }

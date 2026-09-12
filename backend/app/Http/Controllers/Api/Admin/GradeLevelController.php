@@ -20,4 +20,11 @@ class GradeLevelController extends Controller
 
         return response()->json($level, 201);
     }
+
+    public function destroy(GradeLevel $gradeLevel): JsonResponse
+    {
+        $gradeLevel->delete();
+
+        return response()->json(['message' => 'Niveau supprimé.']);
+    }
 }

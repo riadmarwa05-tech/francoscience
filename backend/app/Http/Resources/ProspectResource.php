@@ -11,11 +11,11 @@ class ProspectResource extends JsonResource
     {
         $userStatus = $this->user?->status?->value;
         $profileStatus = $this->status?->value;
-        $subscription = $this->whenLoaded('subscriptions', fn () => $this->subscriptions->first());
-        $invitation = $this->whenLoaded('accountInvitations', fn () => $this->accountInvitations->first());
+        $invitation = $this->relationLoaded('accountInvitations') ? $this->accountInvitations->first() : null;
+        $latestCall = $this->relationLoaded('calls') ? $this->calls->first() : null;
 
         // Statut global dérivé pour l'affichage admin
-        $globalStatus = $this->computeGlobalStatus($profileStatus, $subscription, $invitation);
+        $globalStatus = $this->computeGlobalStatus($profileStatus);
 
         // Premier élève (le principal)
         $student = $this->students->first();
@@ -44,23 +44,23 @@ class ProspectResource extends JsonResource
             'global_status' => $globalStatus,
             'user_status' => $userStatus,
             // Appel
-            'call' => [
-                'called_at' => $this->called_at,
-                'notes' => $this->call_notes,
-                'duration_minutes' => $this->call_duration_minutes,
-            ],
-            // Abonnement
-            'subscription' => $subscription ? [
-                'id' => $subscription->id,
-                'status' => $subscription->status,
-                'plan' => $subscription->plan ? [
-                    'id' => $subscription->plan->id,
-                    'name_fr' => $subscription->plan->name_fr,
-                    'price_amount' => $subscription->plan->price_amount,
-                    'currency_code' => $subscription->plan->currency_code,
-                ] : null,
-                'starts_at' => $subscription->starts_at,
-                'ends_at' => $subscription->ends_at,
+            'calls' => $this->whenLoaded('calls', fn () => $this->calls->map(fn ($call) => [
+                'id' => $call->id,
+                'direction' => $call->direction,
+                'started_at' => $call->started_at,
+                'ended_at' => $call->ended_at,
+                'duration_seconds' => $call->duration_seconds,
+                'outcome' => $call->outcome?->value,
+                'notes' => $call->notes,
+                'next_call_at' => $call->next_call_at,
+                'admin_user_id' => $call->admin_user_id,
+            ])),
+            'call_summary' => $latestCall ? [
+                'started_at' => $latestCall->started_at,
+                'ended_at' => $latestCall->ended_at,
+                'outcome' => $latestCall->outcome?->value,
+                'next_call_at' => $latestCall->next_call_at,
+                'attempt_count' => $this->calls->count(),
             ] : null,
             // Invitation
             'invitation' => $invitation ? [
@@ -80,7 +80,7 @@ class ProspectResource extends JsonResource
         ];
     }
 
-    private function computeGlobalStatus(?string $profileStatus, $subscription, $invitation): string
+    private function computeGlobalStatus(?string $profileStatus): string
     {
         // Le statut du profil parent est la source de vérité
         return $profileStatus ?? 'unknown';

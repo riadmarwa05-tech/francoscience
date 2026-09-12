@@ -96,7 +96,7 @@ class AuthController extends Controller
                 $parentProfile = ParentProfile::create([
                     'user_id' => $user->id,
                     'preferred_contact_channel' => ! empty($validated['phone']) ? 'phone' : 'email',
-                    'status' => ParentProfileStatus::PendingActivation,
+                    'status' => ParentProfileStatus::ToContact,
                 ]);
 
                 /** @var StudentProfile $student */
